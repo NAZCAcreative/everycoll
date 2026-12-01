@@ -1,0 +1,21 @@
+[Unit]
+Description=Everycoll YouTube discovery and repeated observations
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=everycoll
+Group=everycoll
+WorkingDirectory=/opt/everycoll/current
+EnvironmentFile=/etc/everycoll/collector.env
+Environment=PATH=/opt/everycoll-node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node worker/discovery-cli.mjs
+Restart=on-failure
+RestartSec=9min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

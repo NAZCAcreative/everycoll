@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121417" />
+    <title>Everycoll · 국가별 인기 차트</title>
+    <!-- studio-catalog -->
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/channel-cases.css" />
+    <link rel="stylesheet" href="/briefing.css" />
+    <link rel="stylesheet" href="/terms.css" />
+    <link rel="stylesheet" href="/candidates.css" />
+    <link rel="stylesheet" href="/account.css" />
+    <script src="/terms.js" defer></script>
+    <script src="/account.js" defer></script>
+    <script src="/candidates.js" defer></script>
+    <script src="/pagination.js" defer></script>
+    <script src="/evidence.js" defer></script>
+    <script src="/channel-cases.js" defer></script>
+    <script src="/archive-calendar.js" defer></script>
+    <script src="/keyword-score.js" defer></script>
+    <script src="/topic-charts.js" defer></script>
+    <script src="/app.js" defer></script>
+    <script src="/subscription.js" defer></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">차트로 이동</a>
+    <header class="brief-header studio-header">
+      <div class="brief-width header-inner">
+        <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
+        <nav class="brief-nav" aria-label="주 메뉴"><a href="/">브리핑</a><a href="/studio" aria-current="page">차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
+        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">로그인</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
+      </div>
+    </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="side-head">
+          <span>국가 선택</span><span id="countryCount"></span>
+        </div>
+        <p id="countryOrderNote" class="country-order-note" hidden>한국 고정 · <a id="countryOrderSource" target="_blank" rel="noopener noreferrer"></a> <button type="button" data-term="명목 GDP" aria-label="명목 GDP 뜻 보기">뜻 보기</button></p>
+        <nav aria-label="수집 국가" aria-describedby="countryOrderNote" id="countries" class="country-list"></nav>
+        <a id="populationSource" class="population-source" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div class="side-note">
+          <span class="schedule-icon" aria-hidden="true">◷</span>
+          <div>정기 수집<small>매일 09:00 <button type="button" data-term="KST">KST</button></small></div>
+        </div>
+      </aside>
+      <main id="main" tabindex="-1">
+        <div class="content">
+          <nav id="formatNav" class="format-nav" aria-label="차트 대분류">
+            <a class="format-tab" data-chart-format="" href="?format=all" title="모든 형식 합산">전체 <small hidden></small></a>
+            <a class="format-tab" data-chart-format="video" href="?format=video" aria-current="page" title="일반 동영상">동영상 <small hidden></small></a>
+            <a class="format-tab" data-chart-format="shorts" href="?format=shorts" title="쇼츠로 추정한 영상">쇼츠 <small hidden></small></a>
+            <div class="format-more">
+              <a data-chart-format="unknown" href="?format=unknown" hidden>형식 미확인 <small hidden></small></a>
+            </div>
+          </nav>
+          <div class="view-switch" role="group" aria-label="조회할 순위">
+            <button type="button" id="videoView" data-view="videos" aria-pressed="true">영상 순위</button>
+            <button type="button" id="topicView" data-view="topics" aria-pressed="false">분야별 영상</button>
+            <button type="button" id="keywordView" data-view="keywords" aria-pressed="false">키워드 분석</button>
+            <button type="button" id="casesView" data-view="cases" aria-pressed="false">채널별 제작 사례</button>
+          </div>
+          <div class="intro studio-intro">
+            <div>
+              <h1>
+                <span id="countryTitle">국가별</span> <span id="chartTitleLabel">인기 차트</span><span
+                  class="title-dot"
+                  >.</span
+                >
+              </h1>
+              <div id="summary" class="summary">수집 데이터를 불러오는 중</div>
+            </div>
+            <button type="button" class="studio-subscribe" data-subscribe><span id="studioSubscribeLabel">이 국가 브리핑 구독</span><span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="chart-controls">
+            <div class="mode-switch" role="group" aria-label="차트 모드">
+              <button id="archiveMode" type="button" data-mode="archive" aria-pressed="true"><span class="archive-symbol" aria-hidden="true"></span>수집 기록</button>
+              <button id="liveMode" type="button" data-mode="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>실시간</button>
+            </div>
+            <div class="chart-timing">
+              <details id="archiveCalendar" class="archive-calendar">
+                <summary><span class="calendar-icon" aria-hidden="true"></span><span id="archiveDateLabel">수집 달력</span></summary>
+                <div class="calendar-panel">
+                  <div class="calendar-nav">
+                    <button type="button" id="calendarPrev" aria-label="이전 달">‹</button>
+                    <strong id="calendarMonth" aria-live="polite"></strong>
+                    <button type="button" id="calendarNext" aria-label="다음 달">›</button>
+                  </div>
+                  <div id="calendarDays" class="calendar-days" role="group" aria-label="한국 시간 기준 수집 날짜"></div>
+                  <p id="calendarStatus" class="calendar-status" role="status" hidden></p>
+                  <button type="button" id="calendarLatest" class="rank-jump">최근 수집 기록</button>
+                </div>
+              </details>
+              <button type="button" class="guide-button" data-guide="chart" aria-label="수집 날짜와 순위 가이드" title="수집 날짜와 순위 가이드" aria-haspopup="dialog" aria-controls="dataGuide">?</button>
+              <div class="observed">
+                <div><span id="observedLabel">기록 시각</span><time id="observed">—</time></div>
+              </div>
+              <button id="refreshLive" class="refresh-live" type="button" title="선택한 국가를 다시 조회합니다. 30초 이내에는 직전 조회 결과가 표시됩니다." hidden><span aria-hidden="true">↻</span>새로고침</button>
+            </div>
+          </div>
+          <div id="message" role="status" aria-live="polite"></div>
+          <details id="discoveryReview" class="collection-review">
+            <summary>10개국 합산 하루 1만 편 수집 현황</summary>
+            <label>관측일 <input type="date" id="discoveryDay"></label>
+            <p id="discoverySummary" role="status"></p>
+            <p id="discoveryComparison"></p>
+            <a href="/#discovery">급상승 영상과 오늘의 화제 보기</a>
+          </details>
+          <script src="/discovery.js" defer></script>
+          <details id="dailyReview" class="collection-review">
+            <summary>오전 9시 기본 수집 점검 · 국가별 1,000편</summary>
+            <label>점검 대상일 <input type="date" id="reviewDay"></label>
+            <p id="reviewStatus" role="status"></p>
+            <table class="guide-table" hidden id="reviewTable">
+              <thead><tr><th>국가</th><th>전체 고유 영상</th><th>국가 근거 확인</th><th>목표 부족분</th><th>기준 충족 분야 / 검토 분야</th><th>현지 여행 영상 · 채널</th><th>여행 대표 영상 전일 비교 가능</th><th>수집 상태</th></tr></thead>
+              <tbody id="reviewRows"></tbody>
+            </table>
+          </details>
+          <section id="topicSection" aria-label="카테고리별 인기 영상과 키워드" hidden>
+            <div id="topicChoices" class="topic-choices" role="group" aria-label="카테고리 선택" hidden></div>
+            <div id="topicLists" class="keyword-lists" role="group" aria-label="카테고리 목록 선택">
+              <button type="button" data-list="verified" aria-pressed="true" aria-controls="topicRows">확인된 영상 전체</button>
+              <button type="button" data-list="videos" aria-pressed="false" aria-controls="topicRows">일반 영상 상위 20</button>
+              <button type="button" data-list="keywords" aria-pressed="false" aria-controls="topicRows">키워드 TOP 100</button>
+            </div>
+              <label for="topicOrder">영상 순위 기준</label>
+              <select id="topicOrder">
+                <option value="default">기본 순위</option>
+                <option value="growth">전날 대비 조회수 증가순</option>
+              </select>
+            <div class="section-caption"><h2 id="topicHeading" tabindex="-1">분야별 영상</h2><span class="count" id="topicTotal"></span></div>
+            <p class="category-scope" id="topicBasis" role="status"></p>
+              <p id="topicChecks" class="category-scope" hidden></p>
+            <div id="topicKeywordHead" class="recommendation-head recommendation-grid" aria-hidden="true" hidden>
+              <span>순번</span><span>키워드</span><span class="wide-stat">근거 영상</span>
+              <span class="wide-stat">첫 근거 영상</span><span>채널 수</span><span></span>
+            </div>
+            <nav id="topicPagesTop" class="list-pagination" aria-label="분야별 영상 위 페이지 이동" aria-controls="topicRows" hidden></nav>
+            <ol id="topicRows" class="topic-rows" aria-label="선택한 카테고리의 영상"></ol>
+            <nav id="topicPagesBottom" class="list-pagination" aria-label="분야별 영상 아래 페이지 이동" aria-controls="topicRows" hidden></nav>
+          </section>
+          <div id="keywordLists" class="keyword-lists" role="group" aria-label="키워드 목록" hidden>
+            <button type="button" data-list="recommended" aria-pressed="true">추천 키워드</button>
+            <button type="button" data-list="collected" aria-pressed="false">수집 키워드</button>
+            <button type="button" id="openTopicKeywords">카테고리별 키워드</button>
+          </div>
+          <section class="analysis-filters" id="analysisFilters" aria-labelledby="filterHeading" hidden>
+            <div class="filter-heading">
+              <h2 id="filterHeading"><button type="button" data-term="분석 필터">분석 필터</button></h2>
+              <button type="button" id="resetFilters" class="filter-reset" disabled>필터 초기화</button>
+            </div>
+            <div class="filter-fields">
+              <label>채널 구독자 수
+                <select id="filterSubscribers">
+                  <option value="">전체</option>
+                  <option value="lt10k">1만 명 미만</option>
+                  <option value="10k-100k">1만 이상 · 10만 미만</option>
+                  <option value="100k-1m">10만 이상 · 100만 미만</option>
+                  <option value="gte1m">100만 명 이상</option>
+                  <option value="unknown">비공개·미제공</option>
+                </select>
+              </label>
+              <label>영상 누적 조회수
+                <select id="filterViews">
+                  <option value="">전체</option>
+                  <option value="100000">10만 회 이상</option>
+                  <option value="1000000">100만 회 이상</option>
+                  <option value="10000000">1,000만 회 이상</option>
+                </select>
+              </label>
+              <label>영상 게시 기간
+                <select id="filterDays">
+                  <option value="">전체 기간</option>
+                  <option value="7">최근 7일</option>
+                  <option value="30">최근 30일</option>
+                  <option value="90">최근 90일</option>
+                </select>
+              </label>
+              <label>카테고리
+                <select id="filterCategory"><option value="">전체</option></select>
+              </label>
+            </div>
+            <p id="filterStatus" class="filter-status" role="status" aria-live="polite"></p>
+            <p id="filterTiming" class="filter-timing" hidden></p>
+          </section>
+          <form id="liveSetup" class="live-setup" hidden>
+            <label for="liveApiKey">YouTube API 키 연결</label>
+            <div>
+              <input id="liveApiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="YouTube Data API v3 키">
+              <button id="connectLive" type="submit">연결하고 조회</button>
+            </div>
+            <small>연결한 <button type="button" data-term="API 키">API 키</button>는 이 PC의 대시보드 서버에 저장됩니다.</small>
+          </form>
+          <section id="channelCases" aria-label="채널별 제작 사례" hidden></section>
+          <section class="keyword-evaluation" id="scoreSection" aria-labelledby="scoreHeading" hidden>
+            <div class="score-heading">
+              <h2 id="scoreHeading">내 키워드 평가</h2>
+              <button type="button" class="guide-button" data-guide="score" aria-label="키워드 점수와 근거 가이드" title="키워드 점수와 근거 가이드" aria-haspopup="dialog" aria-controls="dataGuide">?</button>
+            </div>
+            <p id="scoreMethod">YouTube에서 <button type="button" data-term="관련성순">관련성순</button>으로 최대 50편을 찾습니다. 선택한 조건에 맞는 영상의 <button type="button" data-term="누적 조회수">누적 조회수</button>, <button type="button" data-term="게시 후 일평균 조회수">게시 후 일평균 조회수</button>, <button type="button" data-term="반응률">반응률</button>(조회 100회당 좋아요와 댓글을 합한 건수)로 <button type="button" data-term="성과 점수">성과 점수</button>를 계산합니다.</p>
+            <div class="score-date-controls">
+              <label for="scoreDay">영상 게시일</label>
+              <input id="scoreDay" type="date" form="scoreForm" aria-describedby="scoreDayHint">
+              <button type="button" id="clearScoreDay" class="filter-reset" disabled>날짜 해제</button>
+            </div>
+            <p id="scoreDayHint"><button type="button" data-term="게시일">게시일</button>을 고르면 한국 시간으로 그날 공개된 영상만 검색합니다. 비워 두면 차트의 게시 기간을 따릅니다.</p>
+            <form id="scoreForm">
+              <input id="scoreTerm" type="search" aria-label="평가할 키워드" aria-describedby="scoreMethod" placeholder="평가할 키워드 입력" maxlength="80" required autocomplete="off">
+              <button type="submit" class="case-submit">평가하기</button>
+            </form>
+            <div id="scoreResult" role="status" aria-live="polite"></div>
+          </section>
+          <section id="recommendationSection" aria-labelledby="recommendationTitle" hidden>
+            <div class="chart-toolbar">
+              <div class="section-caption">
+                <span class="caption-line"></span>
+                <h2 id="recommendationTitle" tabindex="-1">키워드 순위</h2>
+                <span id="recommendationCount" class="count" aria-live="polite"></span>
+                <button id="jumpKeywordLast" class="rank-jump" type="button" hidden></button>
+              </div>
+              <label class="search">
+                <span class="magnifier" aria-hidden="true"></span>
+                <input id="recommendationSearch" type="search" autocomplete="off" aria-label="추천 키워드 검색" placeholder="추천 키워드 검색">
+              </label>
+            </div>
+            <details class="recommendation-method" id="recommendationMethod">
+              <summary>추천 점수 산정 기준</summary>
+              <p><button type="button" data-term="추천 점수">추천 점수</button>는 선택한 차트에서 여러 채널이 그 표현을 얼마나 뚜렷하게 쓰는지 보여줍니다. 100점은 이론상 상한입니다.</p>
+              <p id="recommendationMethodText"></p>
+              <p id="recommendationFormula"></p>
+              <p>출처 차트 1위의 제목과 태그 양쪽에 나온 경우가 가장 강한 근거입니다. 이 강도의 채널이 1곳이면 33.3점, 2곳이면 50점, 6곳이면 75점입니다. 배점은 Everycoll의 기준입니다. <a href="https://support.google.com/youtube/answer/146402?hl=ko" target="_blank" rel="noopener noreferrer">제목과 태그의 역할에 관한 YouTube 안내</a></p>
+            </details>
+            <p id="collectedBasis" class="collected-basis" hidden><button type="button" data-term="수집 키워드">수집 키워드</button>는 서로 다른 채널 수, <button type="button" data-term="근거 영상">근거 영상</button> 수, 제목에 등장한 영상 수가 많은 순으로 표시합니다. 한 영상의 <button type="button" data-term="업로더 태그">업로더 태그</button>에서만 발견된 단어도 원문을 확인할 수 있습니다.</p>
+            <nav id="keywordPagesTop" class="list-pagination" aria-label="키워드 목록 위 페이지 이동" aria-controls="recommendationRows" hidden></nav>
+            <div class="recommendation-head recommendation-grid" aria-hidden="true">
+              <span id="keywordOrderLabel">순위</span><span>키워드</span><span class="wide-stat">관련 영상</span>
+              <span class="wide-stat">첫 근거 영상</span><span id="keywordMetricLabel">추천 점수</span><span></span>
+            </div>
+            <ol id="recommendationRows" class="recommendation-list" aria-label="추천 키워드 순위"></ol>
+            <nav id="keywordPagesBottom" class="list-pagination" aria-label="키워드 목록 아래 페이지 이동" aria-controls="recommendationRows" hidden></nav>
+            <p id="recommendationEmpty" class="empty" hidden></p>
+            <a id="backToKeywords" class="rank-jump back-to-ranks" href="#recommendationTitle" hidden>목록 처음으로</a>
+          </section>
+          <section aria-labelledby="spotlightTitle" id="spotlightSection" hidden>
+            <div class="section-caption">
+              <span class="caption-line"></span>
+              <h2 id="spotlightTitle">Top 3</h2>
+              <span class="section-korean" id="spotlightScope"></span>
+            </div>
+            <div id="spotlight" class="spotlight"></div>
+          </section>
+          <section id="categorySection" class="category-section" aria-labelledby="categoryTitle" hidden>
+            <div class="category-heading">
+              <div class="section-caption">
+                <span class="caption-line"></span>
+                <h2 id="categoryTitle">카테고리 분포</h2>
+              </div>
+              <button type="button" id="allCategories" class="category-all" data-category="" aria-controls="rankRows" aria-pressed="true">전체 보기</button>
+            </div>
+            <p id="categoryScope" class="category-scope"></p>
+            <button type="button" id="openTopicView" class="rank-jump">분야별 영상 보기</button>
+            <div id="categoryFilters" class="category-filters" role="group" aria-label="카테고리로 순위 필터"></div>
+            <p id="categoryDescription" class="category-description" hidden></p>
+            <div id="categoryKeywords" class="category-keywords" hidden>
+              <span>여러 영상에 나온 키워드</span>
+              <ul id="categoryKeywordList"></ul>
+            </div>
+            <a id="categoryJump" class="category-jump" href="#rankTitle" hidden>선택한 분야의 영상 보기 ↓</a>
+            <details id="categoryGuide" class="category-guide">
+              <summary>분류 기준</summary>
+              <dl id="categoryDefinitions"></dl>
+            </details>
+          </section>
+          <section class="chart-section" id="rankSection" aria-labelledby="rankTitle" hidden>
+            <div class="chart-toolbar">
+              <div class="section-caption">
+                <span class="caption-line"></span>
+                <h2 id="rankTitle" tabindex="-1">전체 순위</h2>
+                <span id="rankCount" class="count" aria-live="polite"></span>
+                <button id="jumpLast" class="rank-jump" type="button" hidden></button>
+              </div>
+              <label class="search"
+                ><span class="magnifier" aria-hidden="true"></span
+                ><input
+                  id="search"
+                  type="search"
+                  autocomplete="off"
+                  aria-label="영상 제목, 채널 또는 핵심 키워드 검색"
+                  placeholder="제목·채널·키워드 검색"
+              /></label>
+            </div>
+            <nav id="videoPagesTop" class="list-pagination" aria-label="영상 목록 위 페이지 이동" aria-controls="rankRows" hidden></nav>
+            <div class="rank-table">
+              <div class="rank-labels rank-grid" aria-hidden="true">
+                <span>순위</span><span>영상 · 핵심 키워드</span
+                ><span><span class="view-prefix">누적 </span>조회수</span
+                ><span></span>
+              </div>
+              <div id="rankRows"></div>
+            </div>
+            <nav id="videoPagesBottom" class="list-pagination" aria-label="영상 목록 아래 페이지 이동" aria-controls="rankRows" hidden></nav>
+            <a id="backToRanks" class="rank-jump back-to-ranks" href="#rankTitle" hidden>목록 처음으로</a>
+          </section>
+        </div>
+      </main>
+    </div>
+    <dialog id="dataGuide" aria-labelledby="guideTitle">
+      <header class="guide-header">
+        <h2 id="guideTitle"></h2>
+        <button type="button" class="close" id="closeGuide" aria-label="가이드 닫기">×</button>
+      </header>
+      <div class="guide-content" id="chartGuideBody" hidden>
+        <h3>달력의 날짜는 어떻게 정하나요?</h3>
+        <p><button type="button" data-term="수집일">수집일</button>은 한국 시간으로 대시보드가 자료를 확인해 저장한 날입니다. 달력에서는 기록이 남아 있는 날짜를 선택할 수 있습니다. 하루에 여러 번 수집했다면 가장 최근 예약 회차를 엽니다. 자료를 확인한 시각은 ‘기록 시각’에서 볼 수 있습니다.</p>
+        <p id="guideObservation" class="guide-observation" hidden></p>
+        <h3>전체·동영상·쇼츠 순위는 어떻게 계산하나요?</h3>
+        <p>국가별 순위에는 YouTube 채널의 등록 국가가 선택한 국가와 일치하는 영상만 포함합니다. 등록 국가가 비어 있는 채널은 집계에서 제외합니다. 한국과 미국은 국가·분야 차트와 최근 28일 공개 업로드에서 이 기준을 충족한 영상을 국가별 최대 10,000편까지 표시합니다. 조회수는 영상의 전 세계 누적값입니다. 상세 보기에서 등록 국가와 수집 출처를 확인할 수 있습니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/channels#snippet.country" target="_blank" rel="noopener noreferrer">YouTube 채널 국가 기준</a></p>
+        <p>선택한 국가와 수집 회차에서 영상 ID마다 한 편을 셉니다. 전체는 형식 미확인을 포함한 모든 영상을, 동영상과 쇼츠는 각 형식의 영상을 수집 시점의 누적 조회수가 많은 순서로 1위부터 표시합니다. 조회수가 같으면 먼저 수집된 영상이 앞서고, 조회수가 미제공된 영상은 마지막에 표시합니다.</p>
+        <p>분석 필터를 적용하면 조건을 충족한 영상끼리 다시 순위를 매깁니다. 목록 안에서 검색하거나 페이지를 넘길 때는 순위가 유지됩니다. 영상 상세에는 전체 순위, 형식별 순위, YouTube 국가·분야 차트에서 수집한 원본 순위가 표시됩니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/videos/list#chart" target="_blank" rel="noopener noreferrer">YouTube 인기 차트 문서</a></p>
+        <h3>영상의 분류와 조회수는 어떻게 확인하나요?</h3>
+        <p>영상 순위에서는 한 편에 대표 분야 하나를 표시합니다. ‘YouTube 주제’는 영상에 부여된 공개 주제, ‘등록 장르’는 원본 장르, ‘내용 추정’은 제목 등의 근거로 판별한 제작 유형입니다. 근거가 부족하거나 충돌하면 ‘분류 보류’로 표시합니다. 영상 상세에서 적용 근거와 원래 등록 장르를 확인할 수 있습니다. 조회수·좋아요·댓글은 기록 시각의 영상 전체 누적값입니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/videos#topicDetails.topicCategories" target="_blank" rel="noopener noreferrer">YouTube 영상 주제 정의</a></p>
+        <h3>쇼츠와 일반 동영상은 어떻게 구분하나요?</h3>
+        <p>3분 이내의 세로·정사각형 영상은 공개일을 함께 확인해 쇼츠로 추정합니다. 가로 영상과 3분을 넘는 영상은 일반 동영상으로 표시합니다. 기술 정보가 부족하면 제목·태그의 쇼츠 표기를 참고하고, 근거가 부족한 영상은 ‘형식 미확인’으로 표시합니다. 과거 기록의 화면 비율을 추가로 조회한 경우 형식 표시 위에 마우스를 올리면 확인 시각을 볼 수 있습니다. <a href="https://support.google.com/youtube/answer/15424877?hl=ko" target="_blank" rel="noopener noreferrer">YouTube 쇼츠 기준</a></p>
+        <h3>분야별 영상은 어떻게 모으나요?</h3>
+        <p>공식 차트와 현지 채널에서 수집한 영상의 국가·분야·조회수를 대조합니다. ‘확인된 영상 전체’에서는 조건을 충족한 일반 영상을 50편씩 볼 수 있습니다. ‘일반 영상 상위 20’은 상위 20편에 채널이 10곳 이상이고 한 채널이 5편 이하일 때 발행합니다. 여행 채널 순위에는 채널마다 대표 한 편을 표시합니다.</p>
+        <p>한국·일본·인도·태국·인도네시아에서는 현지어 검색과 공개 채널의 최근 업로드를 함께 확인합니다. 여행 채널은 최근 28일 일반 영상 중 분야와 등록 국가가 확인된 채널별 대표 영상 한 편씩 최대 20곳을 표시합니다. 공식 운영 채널은 확인한 기관명을 함께 표시합니다.</p>
+        <p>현지 채널을 함께 수집하는 8개 분야는 후보의 영상 전체 누적 조회수순으로 표시합니다. 여행은 장르 제한 없는 조회수순 검색도 사용합니다. 한국 여행에서는 점검 채널의 최근 업로드 여부를 볼 수 있습니다. 각 영상에 원래 출처와 분류 근거가 표시됩니다. 전날 대비 조회수 증가순은 전날과 당일에 12~36시간 간격으로 관측된 영상의 실제 증가량을 하루 단위로 환산합니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/search/list#parameters" target="_blank" rel="noopener noreferrer">YouTube 검색 지역</a> · <a href="https://developers.google.com/youtube/data/reference/rest/v3/channels#snippet.country" target="_blank" rel="noopener noreferrer">채널 등록 국가</a></p>
+        <h3>카테고리별 키워드는 어떻게 정렬하나요?</h3>
+        <p>자동수집기는 각 키워드의 <button type="button" data-term="근거 영상">근거 영상</button>, 공개 조회수와 점수를 함께 저장합니다. <button type="button" data-term="근거 영상 성과">근거 영상 성과</button>는 해당 표현이 등장한 영상의 수집 당시 통계로 계산합니다. 조회수를 확인할 수 없는 영상은 <button type="button" data-term="표본">표본</button>에서 제외합니다.</p>
+        <p>선택한 국가·분야·수집일의 영상 제목과 수집된 <button type="button" data-term="업로더 태그">업로더 태그</button>에서 표현을 찾습니다. 같은 영상에서 여러 번 등장해도 한 편으로 셉니다. 서로 다른 채널 수, 근거 영상 수, 제목에 등장한 영상 수가 많은 순서로 최대 100개를 표시합니다. 이 수가 모두 같으면 같은 목록의 추천 순위, <button type="button" data-term="첫 근거 영상">첫 근거 영상</button>의 순번, 키워드 원문 순으로 정렬합니다.</p>
+        <p>키워드를 누르면 제목 또는 태그에서 확인한 근거와 YouTube 원본을 볼 수 있습니다. 단독으로 쓰인 관사·전치사와 웹 주소 조각은 걸러내고, 이름이나 구절에 포함된 단어는 원문대로 보존합니다. 태그를 수집하기 전의 기록은 당시 저장한 제목을 사용합니다.</p>
+      </div>
+      <div class="guide-content" id="scoreGuideBody" hidden>
+        <h3>이번 평가의 근거</h3>
+        <div id="scoreGuideEvidence" aria-live="polite"><p>키워드를 평가하면 사용한 영상 수, 항목별 계산과 실제 영상 예시가 표시됩니다.</p></div>
+        <h3>어떤 영상을 평가하나요?</h3>
+        <p>구독 설정에 등록한 키워드는 매일 선택한 국가에서 관련성순 최대 50편을 다시 검색합니다. 누적 조회수, 게시 후 하루 평균 조회수, 반응률에 아래와 같은 배점을 적용합니다. 구독 관리에서 수집일별 점수와 근거 영상을 확인할 수 있습니다.</p>
+        <p>선택한 국가에서 관련성순으로 최대 50편을 검색하고, 해당 국가에 등록된 채널의 영상만 평가합니다. 중복을 제거하고 선택한 필터를 적용하며 공개 조회수가 있는 영상을 사용합니다. 영상 게시일을 고르면 한국 시간 0시부터 그날 끝까지로 검색하며, 오늘은 조회 시각까지 포함합니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/search/list" target="_blank" rel="noopener noreferrer">YouTube 검색 조건</a></p>
+        <p>조회수·좋아요·댓글은 통계를 조회한 시점까지의 영상 전체 누적값입니다. 과거 게시일을 골라도 이 시점의 수치로 평가합니다. 같은 조건의 검색 <button type="button" data-term="표본">표본</button>은 최대 10분간 재사용합니다. <a href="https://developers.google.com/youtube/data/reference/rest/v3/videos#statistics" target="_blank" rel="noopener noreferrer">YouTube 영상 통계 정의</a></p>
+        <h3>100점은 어떻게 계산하나요?</h3>
+        <table class="guide-table" aria-label="대시보드 평가 항목의 기준값과 배점">
+          <thead><tr><th scope="col">항목</th><th scope="col"><button type="button" data-term="기준값">기준값</button></th><th scope="col"><button type="button" data-term="배점">배점</button></th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><button type="button" data-term="누적 조회수">누적 조회수</button></th><td>10만 회</td><td>60점</td></tr>
+            <tr><th scope="row"><button type="button" data-term="게시 후 일평균 조회수">게시 후 일평균 조회수</button></th><td>하루 1,000회</td><td>30점</td></tr>
+            <tr><th scope="row"><button type="button" data-term="반응률">반응률</button></th><td>3%</td><td>10점</td></tr>
+          </tbody>
+        </table>
+        <p>일평균 조회수는 누적 조회수를 게시 후 지난 일수(최소 1일)로 나눕니다. 반응률은 조회수가 1회 이상이고 좋아요와 댓글 수를 모두 확인할 수 있을 때 (좋아요 + 댓글) ÷ 조회수 × 100으로 계산합니다.</p>
+        <p>한 편의 흥행에 점수가 쏠리지 않도록 항목마다 영상별 값을 정렬해 <button type="button" data-term="중앙값">중앙값</button>을 구합니다. 짝수 편이면 가운데 두 값의 평균을 씁니다. 항목 점수는 <strong>배점 × 중앙값 ÷ (중앙값 + 기준값)</strong>입니다. 중앙값이 기준값과 같으면 그 항목 배점의 절반을 받습니다.</p>
+        <p>한 항목의 수치가 모두 빠지면 자료가 있는 항목의 배점으로 100점 만점에 맞춥니다. 조회수가 공개된 영상이 없으면 평가를 보류합니다. 배점과 기준값은 이 대시보드가 정한 값입니다. 총점 75점 이상은 ‘높음’, 45점 이상 75점 미만은 ‘중간’, 45점 미만은 ‘낮음’으로 읽습니다.</p>
+      </div>
+    </dialog>
+    <dialog id="detailDialog" aria-labelledby="detailTitle">
+      <div class="dialog-inner">
+        <div class="dialog-head">
+          <span id="detailRank"></span
+          ><button
+            class="close"
+            type="button"
+            id="closeDialog"
+            aria-label="상세 닫기"
+          >
+            ×
+          </button>
+        </div>
+        <img id="detailImage" class="detail-image" alt="" />
+        <h2 id="detailTitle"></h2>
+        <p id="detailChannel"></p>
+        <p id="detailCaseReason" class="case-reason" hidden></p>
+        <div id="detailCandidate"></div>
+        <div class="detail-subscriber" id="detailSubscriber" aria-live="polite"></div>
+        <section id="detailCategorySection" class="detail-category" aria-labelledby="detailCategoryTitle" hidden>
+          <h3 id="detailCategoryTitle">카테고리</h3>
+          <p><strong id="detailCategory"></strong><span id="detailCategoryBasis"></span></p>
+        </section>
+        <section aria-labelledby="detailKeywordTitle" class="detail-keywords">
+          <h3 id="detailKeywordTitle">핵심 키워드</h3>
+          <div id="detailKeywords"></div>
+        </section>
+        <dl id="detailMetrics" class="detail-metrics"></dl>
+        <div id="compare"></div>
+        <a id="detailLink" target="_blank" rel="noopener noreferrer"
+          >YouTube에서 보기</a
+        >
+      </div>
+    </dialog>
+  </body>
+</html>

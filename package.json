@@ -1,0 +1,22 @@
+{
+  "name": "everycoll-collector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dashboard": "node dashboard/server.mjs",
+    "plan": "node worker/cli.mjs plan",
+    "check": "node worker/cli.mjs check",
+    "collect": "node worker/cli.mjs run",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0"
+  }
+}

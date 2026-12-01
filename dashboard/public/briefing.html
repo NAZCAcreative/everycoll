@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10120f">
+    <meta name="description" content="10개국의 유튜브 인기 영상과 분야별 키워드를 실제 영상 근거로 살펴보는 Everycoll 트렌드 브리핑.">
+    <title>Everycoll · 유튜브 트렌드 브리핑</title>
+    <link rel="stylesheet" href="/briefing.css">
+    <link rel="stylesheet" href="/terms.css">
+    <link rel="stylesheet" href="/candidates.css">
+    <link rel="stylesheet" href="/account.css">
+    <link rel="preload" href="/broadcast-monitor.webp" as="image" type="image/webp">
+    <script src="/terms.js" defer></script>
+    <script src="/account.js" defer></script>
+    <script src="/candidates.js" defer></script>
+    <script src="/briefing.js" defer></script>
+    <script src="/discovery.js" defer></script>
+    <script src="/subscription.js" defer></script>
+  </head>
+  <body class="brief-home">
+    <a class="brief-skip" href="#preview">브리핑 미리보기로 이동</a>
+    <header class="brief-header">
+      <div class="brief-width header-inner">
+        <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
+        <nav class="brief-nav" aria-label="주 메뉴"><a href="/" aria-current="page">브리핑</a><a href="/studio" data-preview-studio>차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
+        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">로그인</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
+      </div>
+    </header>
+    <main>
+      <section class="cover" aria-labelledby="coverTitle">
+        <div class="brief-width cover-inner">
+          <img class="cover-art" src="/broadcast-monitor.webp" width="1672" height="941" fetchpriority="high" alt="">
+          <div class="cover-copy">
+            <div class="cover-source"><span class="source-play" aria-hidden="true"></span>YouTube Data</div>
+            <h1 id="coverTitle">유튜브 트렌드<br><em>브리핑<span>.</span></em></h1>
+            <p>10개국의 인기 영상과 20개 분야의 키워드.<br>관심 있는 분야를 골라 실제 근거 영상까지 확인하세요.</p>
+            <div class="cover-actions">
+              <button type="button" class="primary-action" data-subscribe><span data-subscribe-label>브리핑 구독하기</span><span class="action-arrow" aria-hidden="true">↗</span></button>
+              <a class="cover-preview" href="#discovery">지금 뜨는 영상 <span aria-hidden="true">↓</span></a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="brief-preview discovery-block" id="discovery" aria-labelledby="discoveryTitle">
+        <div class="brief-width">
+          <div class="preview-title-row"><h2 id="discoveryTitle">지금 뜨는 영상</h2><a class="preview-all" href="/studio#discoveryReview">수집 현황 보기 ↗</a></div>
+          <p id="discoverySummary" role="status">오늘의 관측을 확인하는 중…</p>
+          <ol id="discoveryVideos" class="discovery-list"></ol>
+          <div id="discoveryTopics" hidden><h3>오늘의 화제</h3><ul id="discoveryEvents"></ul></div>
+        </div>
+      </section>
+      <section class="brief-preview" id="preview" aria-labelledby="previewTitle">
+        <div class="brief-width">
+          <div class="preview-title-row">
+            <div><h2 id="previewTitle">브리핑 미리보기</h2>
+              <div class="preview-record">
+                <button type="button" id="previewLatest" aria-controls="previewResult">최근 수집 기록</button>
+                <p id="previewDate" class="preview-date" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="preview-controls">
+              <label class="preview-day">수집일 <input type="date" id="previewArchiveDay" list="previewArchiveDays" aria-label="브리핑 수집일"><datalist id="previewArchiveDays"></datalist></label>
+              <label class="preview-country"><img id="previewFlag" src="/flags/kr.png" alt="" width="23" height="16"><select id="previewCountry" aria-label="미리보기 국가"><option value="KR">한국</option></select></label>
+            </div>
+          </div>
+          <div class="preview-topics">
+            <div id="previewPicks" class="preview-picks" role="group" aria-label="미리보기 분야">
+              <button type="button" data-topic="gaming" aria-pressed="true">게임</button><button type="button" data-topic="music" aria-pressed="false">음악</button><button type="button" data-topic="travel" aria-pressed="false">여행·이벤트</button><button type="button" data-topic="education" aria-pressed="false">교육</button>
+            </div>
+            <label class="more-topics"><select id="previewTopic" aria-label="전체 20개 분야에서 선택"><option value="">전체 분야</option></select></label>
+          </div>
+          <div id="previewResult" class="preview-result" aria-busy="true">
+            <div class="preview-list">
+              <div class="preview-list-heading">
+                <h3 id="previewListTitle">게임 키워드</h3>
+                <button type="button" id="previewScoreHelp" data-term="근거 영상 성과">성과 점수 뜻 보기</button>
+              </div>
+              <ol id="previewRanks" aria-label="키워드 상위 3개"></ol>
+              <div id="previewStatus" class="preview-status" role="status">분야별 키워드를 불러오는 중…</div>
+              <div class="preview-links">
+                <a id="previewCountryRankings" class="preview-all" data-preview-studio href="/studio?country=KR&amp;format=all"><span id="previewRankingsLabel">한국 전체 영상 순위</span> <span aria-hidden="true">↗</span></a>
+                <a id="previewVerified" class="preview-all" data-preview-studio href="/studio?view=topics&amp;topic=gaming&amp;list=verified&amp;mode=archive&amp;country=KR&amp;format=video" hidden><span id="previewVerifiedLabel">확인된 영상 전체 보기</span> <span aria-hidden="true">↗</span></a>
+                <a id="previewAll" class="preview-all" data-preview-studio href="/studio?view=topics&amp;topic=gaming&amp;list=keywords&amp;mode=archive&amp;country=KR&amp;format=video">분야별 키워드 전체 보기 <span aria-hidden="true">↗</span></a>
+                <a id="previewRecommendations" class="preview-all" data-preview-studio href="/studio?view=keywords&amp;country=KR&amp;format=all"><span id="previewRecommendationLabel">한국 추천 키워드 보기</span> <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+            <div class="preview-evidence" id="previewEvidence" aria-live="polite" hidden>
+              <a id="previewVideo" target="_blank" rel="noopener noreferrer"><div class="preview-image">
+                <img id="previewThumb" alt="" width="320" height="180"><span class="preview-play" aria-hidden="true">▶</span>
+              </div><div class="preview-video-copy"><small id="previewSource">근거 영상</small><strong id="previewVideoTitle"></strong><span id="previewChannel"></span></div></a>
+              <div id="previewCandidate"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="brief-footer"><div class="brief-width"><a href="/" class="footer-brand">everycoll.</a><a href="/studio" data-preview-studio>차트 스튜디오 <span aria-hidden="true">↗</span></a></div></footer>
+  </body>
+</html>

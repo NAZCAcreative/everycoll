@@ -1,0 +1,187 @@
+﻿Everycoll 테이블 정의서
+2026년 11월 29일 | PostgreSQL · Supabase | 스키마 everycoll
+
+1. 데이터 구조
+
+collection_runs   한 국가·출처·예정 시각의 수집 회차
+  ├─ api_responses   회차에서 받은 API 응답 페이지
+  ├─ youtube_keywords   YouTube 국가 차트에서 관측한 수집 키워드와 영상별 근거
+  └─ items           회차에서 발견한 영상·채널·주제 등의 항목
+       ├─ item_links     같은 회차 안에서 두 항목을 연결하는 관계
+       ├─ metrics        항목을 관측했을 때 제공된 지표값
+       └─ explanations   항목의 언어별 설명과 근거
+
+live_rankings는 위 테이블에서 공개 표시 조건을 충족한 순위 항목을 조회하는 뷰다.
+날짜별 비교에는 collection_runs.scheduled_for, 국가 구분에는 country_code를 쓴다.
+같은 영상이 다른 날 또는 다른 국가에 등장하면 external_id는 같을 수 있고 run_id는 달라진다.
+영상 수를 셀 때는 items.kind = 'video'를 적용한다. items에는 채널도 함께 들어간다.
+국가별 수집 키워드 수는 youtube_keywords를 run_id로 결합해 센다. 같은 국가·예정 시각에 10위, 100위, 1,000편 목표 회차가 함께 있으면 collection_runs.scope_key로 나눠 본다.
+
+컬럼 표기 순서   이름 | PostgreSQL 자료형 | NULL 허용 여부 | 기본값 | 의미
+‘필수’는 NOT NULL, ‘선택’은 NULL 허용, ‘—’는 별도 기본값 없음이다.
+timestamptz는 시간대가 있는 시각이다. 한국 날짜로 표시할 때는 Asia/Seoul로 변환한다.
+
+2. collection_runs — 수집 회차
+
+id | uuid | 필수 | gen_random_uuid() | 회차 식별자
+dataset | text | 필수 | — | 실수집 live 또는 시험 데이터 test
+platform | text | 필수 | — | x, tiktok, youtube, threads
+source | text | 필수 | — | 플랫폼 안의 출처명. 예: most_popular
+api_version | text | 필수 | — | 출처 API 버전
+access_scope | text | 필수 | — | 공개 범위 public 또는 소유자 범위 owner
+scope_key | text | 필수 | — | 동일 소스 안에서 차트·검색어·승인 계정을 구분하는 키
+country_code | text | 선택 | — | 영문 대문자 2자리 국가 코드. 지역을 특정할 수 없는 수집은 NULL
+reporting_window | text | 필수 | — | 원본 지표 또는 목록의 집계 기간. 예: snapshot, 7d
+scheduled_for | timestamptz | 필수 | — | 수집이 귀속되는 예정 시각
+observed_at | timestamptz | 선택 | — | 실제 관측 시각. 성공 회차에서 필수
+status | text | 필수 | — | running, succeeded, failed, unsupported
+error_code | text | 선택 | — | 오류 또는 미지원 사유 코드
+expires_at | timestamptz | 필수 | — | 회차 및 소속 데이터의 만료 시각
+parameters | jsonb | 필수 | {} | 국가·기간·목록 크기 등 요청 조건을 담는 JSON 객체
+dashboard_allowed | boolean | 필수 | false | 대시보드 표시 허용 여부
+
+기본키   id
+고유키   (dataset, platform, source, access_scope, scope_key, country_code, reporting_window, scheduled_for)
+         국가가 NULL인 회차도 나머지 조건이 같으면 중복으로 본다.
+검증     source, api_version, scope_key, reporting_window에는 공백만 입력할 수 없다.
+         expires_at은 observed_at보다 늦어야 하며, 미관측이면 scheduled_for를 기준으로 한다.
+         공개 YouTube 회차의 만료 상한은 같은 기준 시각에서 720시간이다.
+         Threads keyword_search는 country_code가 NULL이어야 한다. post_insights는 owner 범위만 허용한다.
+         dashboard_allowed를 true로 설정하려면 access_scope가 public이어야 한다.
+인덱스   collection_runs_expiry_idx (expires_at)
+         collection_runs_chart_idx (dataset, platform, country_code, observed_at DESC), 성공 회차만 포함
+
+3. api_responses — API 응답
+
+run_id | uuid | 필수 | — | 응답이 속한 회차
+response_key | text | 필수 | — | 회차 안에서 응답을 구별하는 키
+endpoint | text | 필수 | — | 요청한 API 경로
+fetched_at | timestamptz | 필수 | — | 응답 수신 시각
+http_status | smallint | 필수 | — | HTTP 상태 코드. 100~599
+payload | jsonb | 필수 | — | 수집기가 인증 관련 필드를 정리한 응답 JSON
+
+기본키   (run_id, response_key)
+외래키   run_id → collection_runs.id, 삭제 시 연쇄 삭제
+검증     response_key와 endpoint는 공백만으로 구성할 수 없다.
+저장     성공 회차의 항목·지표와 같은 트랜잭션에서 저장한다. 실패 원인은 collection_runs.error_code에서 확인한다.
+
+4. items — 수집 항목
+
+run_id | uuid | 필수 | — | 항목이 속한 회차
+item_key | text | 필수 | — | 회차 안의 항목 키. 예: video:<영상 ID>
+kind | text | 필수 | — | 항목 종류
+external_id | text | 선택 | — | 플랫폼의 원본 식별자. 큰 숫자도 문자열로 보관
+author_external_id | text | 선택 | — | 원본 작성자 또는 채널 ID
+author_handle | text | 선택 | — | 플랫폼에서 반환한 작성자 계정명
+title | text | 선택 | — | 영상 제목, 주제명 또는 채널명
+body_text | text | 선택 | — | 영상 설명이나 게시물 본문
+permalink | text | 선택 | — | 원문 링크
+source_published_at | timestamptz | 선택 | — | 원본 콘텐츠가 게시된 시각
+language_code | text | 선택 | — | 출처가 제공한 언어 코드
+media_type | text | 선택 | — | 미디어 유형
+source_category | text | 선택 | — | 출처가 제공한 카테고리 또는 분류 ID
+position | integer | 선택 | — | 목록에서의 위치. 순위 대상이면 1 이상
+position_basis | text | 선택 | — | 출처가 명시한 순위 provider_rank, 응답 순서 response_order, 분야 표본의 영상 전체 누적 조회수순 sample_views
+attributes | jsonb | 필수 | {} | 태그·썸네일 등 출처별 부가 속성을 담는 JSON 객체
+
+기본키   (run_id, item_key)
+외래키   run_id → collection_runs.id, 삭제 시 연쇄 삭제
+고유키   (run_id, position). 같은 회차에서 숫자 순위는 유일하며, 무순위 항목은 여러 개일 수 있다.
+검증     item_key는 공백만으로 구성할 수 없다. external_id에 값을 입력하면 공백만일 수 없다.
+         position과 position_basis는 함께 입력하거나 함께 NULL로 둔다.
+         허용 kind: topic, hashtag, video, post, profile, reply, media, track, playlist, comment
+인덱스   items_external_id_idx (kind, external_id), external_id가 있는 행만 포함
+
+5. item_links — 항목 간 관계
+
+run_id | uuid | 필수 | — | 양쪽 항목이 속한 동일 회차
+from_key | text | 필수 | — | 관계의 출발 항목 키
+to_key | text | 필수 | — | 관계의 도착 항목 키
+relation | text | 필수 | — | 관계 이름. 예: 영상 → authored_by → 채널
+
+기본키   (run_id, from_key, relation, to_key)
+외래키   (run_id, from_key) → items(run_id, item_key)
+         (run_id, to_key) → items(run_id, item_key)
+         양쪽 중 어느 항목이 삭제되더라도 연결 행도 삭제된다.
+검증     자기 자신을 연결할 수 없으며 relation은 공백만으로 구성할 수 없다.
+인덱스   item_links_target_idx (run_id, to_key)
+
+6. metrics — 항목별 수치
+
+id | bigint | 필수 | GENERATED ALWAYS AS IDENTITY | DB가 생성하는 지표 행 식별자
+run_id | uuid | 필수 | — | 측정 대상의 수집 회차
+item_key | text | 필수 | — | 측정 대상의 회차 내 항목 키
+metric_name | text | 필수 | — | 원본 지표명. 예: statistics.viewCount
+value | numeric | 필수 | — | 측정값. 제공된 0은 0으로 저장하고 미제공 지표는 행을 만들지 않는다.
+unit | text | 필수 | — | 수치의 단위. 예: views, likes, comments
+metric_scope | text | 필수 | — | object_total, account_total, chart_region, source_reported
+period | text | 필수 | — | 지표의 집계 기간. 예: lifetime, 24h, 7d
+period_start | timestamptz | 선택 | — | 집계 시작 시각
+period_end | timestamptz | 선택 | — | 집계 종료 시각
+dimensions | jsonb | 필수 | {} | 추가 집계 조건을 담는 JSON 객체
+
+기본키   id
+외래키   (run_id, item_key) → items(run_id, item_key), 삭제 시 연쇄 삭제
+고유키   (run_id, item_key, metric_name, metric_scope, period, period_start, period_end, dimensions)
+         NULL 경계값도 동일하게 비교한다.
+검증     양쪽 시각이 있으면 period_end ≥ period_start. metric_name, unit, period는 공백만일 수 없다.
+해석     YouTube 영상의 누적 조회수는 object_total에 해당한다. 차트 국가가 달라도 영상 전체 조회수의 의미는 같다.
+
+7. explanations — 설명과 근거
+
+run_id | uuid | 필수 | — | 설명 대상의 수집 회차
+item_key | text | 필수 | — | 설명 대상의 회차 내 항목 키
+locale | text | 필수 | — | 설명 언어. 예: ko
+category | text | 선택 | — | 편집자가 부여한 분류
+summary | text | 선택 | — | 해당 언어로 작성한 설명
+evidence_status | text | 필수 | — | 근거 확인 sourced 또는 미확인 unverified
+evidence | jsonb | 필수 | [] | 근거 URL·제목 등을 담는 JSON 배열
+
+기본키   (run_id, item_key, locale)
+외래키   (run_id, item_key) → items(run_id, item_key), 삭제 시 연쇄 삭제
+검증     locale은 공백만일 수 없다. sourced 상태에는 공백이 아닌 summary와 http(s) URL을 갖는 근거가 적어도 하나 필요하다.
+
+8. live_rankings — 공개 표시용 조회 뷰
+
+입력     collection_runs와 items를 회차 ID로 결합하고, explanations에서 locale = 'ko'인 설명을 선택적으로 결합한다.
+조건     dataset = 'live', access_scope = 'public', dashboard_allowed = true, status = 'succeeded',
+         expires_at > now(), position IS NOT NULL을 모두 만족한 항목을 반환한다.
+출력     collection_runs에서 platform, source, country_code, reporting_window, observed_at
+         items에서 position, position_basis, kind, external_id, title, permalink, source_category
+         explanations에서 category, summary, evidence_status, evidence
+권한     security_invoker 뷰이므로 호출자 권한을 적용한다. 화면에 표시할 수 있는 회차가 없으면 결과가 0건일 수 있다.
+
+9. youtube_keywords — 국가 차트의 수집 키워드
+
+run_id | uuid | 필수 | — | 단일 국가 차트 회차. 나라·예정 시각·관측 시각은 collection_runs에서 조회
+keyword_rank | integer | 필수 | — | 해당 회차에서 Everycoll이 정렬한 수집 키워드 위치(1~1,000)
+term | text | 필수 | — | 대표 표기. 같은 회차 안에서 유일하며 공백만 입력할 수 없다.
+video_count | integer | 필수 | — | 표현이 확인된 고유 영상 수. 1 이상
+channel_count | integer | 필수 | — | 식별된 서로 다른 채널 수. 0 이상
+unknown_channel_video_count | integer | 필수 | — | 채널 ID를 확인하지 못한 근거 영상 수. 0 이상
+best_video_rank | integer | 필수 | — | 근거 영상 중 가장 높은 국가 차트 순위. 1 이상
+title_count | integer | 필수 | — | 제목에서 표현이 확인된 영상 수
+tag_count | integer | 필수 | — | 업로더 태그에서 표현이 확인된 영상 수
+evidence | jsonb | 필수 | — | 영상별 근거 배열. 각 원소의 rank는 같은 회차의 영상 순위이며 source는 title, tag 또는 both다. 태그 근거에는 tag에 원래 표기를 함께 기록한다.
+
+기본키   (run_id, keyword_rank)
+고유키   (run_id, term)
+외래키   run_id → collection_runs.id, 삭제 시 연쇄 삭제
+         (run_id, best_video_rank) → items(run_id, position), 삭제 시 연쇄 삭제
+검증     evidence 배열 길이 = video_count. channel_count + unknown_channel_video_count ≤ video_count.
+         title_count와 tag_count는 각각 0~video_count이며 합은 video_count 이상이다. 같은 영상에서 제목과 태그가 모두 일치하면 양쪽에 센다.
+저장     수집기는 YouTube most_popular의 chart:top1000 회차에서 영상과 수집 키워드를 같은 트랜잭션에 기록한다. 2026년 11월 29일 02:51 KST 관측을 포함한 10개국 배치에서 국가별 1,000행, 총 10,000행을 확인했다.
+화면     이 테이블은 전체 회차의 수집 키워드 목록이다. 추천 점수와 필터 적용 후 목록은 해당 영상 표본으로 계산한다. 근거 카드에서 키워드의 evidence.rank와 같은 회차의 items.position을 연결하면 영상·채널·원문을 확인할 수 있다. 채널별 제작 사례는 입력 채널의 별도 조회 정보와 국가 차트로 계산한다.
+
+10. 보관 및 접근
+
+일곱 테이블 모두 행 수준 보안(RLS)을 사용한다. public, anon, authenticated 역할에는 스키마와 테이블의 기본 접근 권한을 부여하지 않는다.
+수집기 전용 역할 everycoll_worker는 실수집 회차를 생성·갱신하고 running 상태의 실수집 회차에 하위 데이터를 추가한다.
+youtube_keywords에서 everycoll_worker는 INSERT 권한을 갖고, 실행 중인 YouTube most_popular 실수집 회차에 한해 행을 추가한다.
+purge_expired_runs()는 expires_at이 지난 회차를 삭제하고 삭제한 회차 수(bigint)를 반환한다. 삭제는 외래키를 따라 응답·항목·관계·지표·설명·수집 키워드에 전파된다.
+
+정의 근거
+supabase/migrations/20261127083635_everycoll_trends.sql
+supabase/migrations/20261127084425_everycoll_display_scope.sql
+supabase/migrations/20261129000000_everycoll_youtube_keywords.sql
+deploy/hostinger/collector-role.sql

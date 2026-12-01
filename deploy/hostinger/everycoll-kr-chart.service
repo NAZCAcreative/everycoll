@@ -1,0 +1,23 @@
+[Unit]
+Description=Collect the daily Korean YouTube chart of up to 10000 videos
+After=network-online.target everycoll-collect.service
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=everycoll
+Group=everycoll
+WorkingDirectory=/opt/everycoll/current
+EnvironmentFile=/etc/everycoll/collector.env
+Environment=PATH=/opt/everycoll-node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node worker/kr-chart-cli.mjs
+Restart=on-failure
+RestartSec=7min
+TimeoutStartSec=55min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077

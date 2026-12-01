@@ -1,0 +1,28 @@
+button[data-term] {
+  appearance: none; display: inline; margin: 0; padding: 0; border: 0;
+  background: transparent; color: inherit; font: inherit; line-height: inherit; cursor: help;
+  text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: .2em;
+}
+button[data-term]:hover, button[data-term]:focus-visible { text-decoration-style: solid; }
+#termHelp {
+  --term-bg: #1a2019; --term-text: #f2f5eb; --term-muted: #b7c2ac; --term-border: #526048; --term-accent: #d2fa85;
+  box-sizing: border-box; position: fixed; inset: 0; margin: auto; padding: 0; width: min(28rem, calc(100% - 2rem));
+  height: fit-content; max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain;
+  color-scheme: dark; color: var(--term-text); background: var(--term-bg); border: 1px solid var(--term-border);
+  border-radius: 12px; text-align: left; font: 1rem/1.55 var(--brief-type, system-ui);
+}
+#termHelp.term-light {
+  color-scheme: light; --term-bg: #f5f6ed; --term-text: #232d1d; --term-muted: #52604a; --term-border: #adb6a1; --term-accent: #48651f;
+}
+#termHelp::backdrop { background: #1015109c; }
+#termHelp [hidden] { display: none; }
+.term-sheet { padding: clamp(18px,4vw,26px); }
+.term-sheet header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.term-sheet h2 { margin: 0; font-size: .92rem; font-weight: 650; color: var(--term-muted); }
+.term-sheet .term-close { min-height: 36px; padding: .2rem .7rem; border: 1px solid var(--term-border); border-radius: 6px; background: transparent; color: var(--term-text); font: inherit; font-size: .84rem; cursor: pointer; }
+.term-sheet select { width: 100%; min-height: 44px; margin-top: .75rem; padding: .35rem .5rem; border: 1px solid var(--term-border); border-radius: 5px; background: var(--term-bg); color: var(--term-text); font: inherit; font-weight: 700; cursor: pointer; }
+.term-sheet p { margin: .85rem 0 0; overflow-wrap: anywhere; }
+.term-sheet .term-formula { padding: .6rem .8rem; border-left: 3px solid var(--term-accent); font-weight: 650; }
+.term-sheet .term-example, .term-sheet .term-note, .term-sheet .term-source { font-size: .9rem; color: var(--term-muted); }
+.term-sheet .term-source { display: inline-block; margin-top: 1rem; text-decoration: underline; text-underline-offset: 3px; }
+#termHelp :focus-visible { outline: 2px solid var(--term-accent); outline-offset: 2px; }

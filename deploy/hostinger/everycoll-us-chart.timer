@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect the US video chart at 09:35 and resume incomplete work at 13:35 and 18:35 KST
+
+[Timer]
+OnCalendar=*-*-* 09,13,18:35:00 Asia/Seoul
+Persistent=true
+AccuracySec=1s
+Unit=everycoll-us-chart.service
+
+[Install]
+WantedBy=timers.target
