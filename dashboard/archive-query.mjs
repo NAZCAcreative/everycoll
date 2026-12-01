@@ -46,15 +46,15 @@ export async function readTopicBatch(query, country, day, publicOnly, topic = nu
 }
 
 export async function readRankingIndex(query, day, publicOnly) {
-  const { snapshot } = await query(rankingSql, [day, 'index', null, null, publicOnly]);
+  const { snapshot } = await query(rankingSql, [day, 'index', null, null, publicOnly, true]);
   const index = JSON.parse(snapshot);
   if (index.countries.length !== 10) throw new Error('archive_country_index');
   return index;
 }
 
-export async function readRankingCountry(query, index, market, publicOnly) {
+export async function readRankingCountry(query, index, market, publicOnly, regionalOnly = false) {
   if (market.status !== 'succeeded') return market;
-  const {snapshot} = await query(rankingSql,[index.archiveDate,market.code,index.scheduledFor,index.scopeKey,publicOnly]);
+  const {snapshot} = await query(rankingSql,[index.archiveDate,market.code,index.scheduledFor,index.scopeKey,publicOnly,regionalOnly]);
   const data = JSON.parse(snapshot), country = data.countries[0];
   if (data.scheduledFor !== index.scheduledFor || data.archiveDate !== index.archiveDate ||
       country?.code !== market.code || country.status !== 'succeeded') throw new Error('archive_batch_changed');

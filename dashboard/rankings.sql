@@ -28,6 +28,15 @@ with countries (display_order, code, name) as (
     where r.status <> 'succeeded' or r.archive_day = b.archive_day
 ), selected_runs as materialized (
     select * from runs where $2::text is null or country_code=$2::text
+), selected_videos as materialized (
+    select v.run_id,v.item_key,v.position,v.external_id,v.title,v.permalink,v.source_published_at,
+        v.author_external_id,v.source_category,v.attributes
+    from selected_runs r join everycoll.items v on v.run_id=r.id
+    where r.status='succeeded' and v.kind='video' and v.position between 1 and 1000
+), missing_profiles as materialized (
+    select distinct run_id,author_external_id as channel_id from selected_videos
+    where author_external_id is not null and
+        (attributes->>'channelCountry' is null or attributes->>'channelCountryCheckedAt' is null)
 ), profiles as materialized (
     select distinct on (b.id,c.item->>'id') b.id as base_id,c.item->>'id' as channel_id,
         c.item#>>'{snippet,country}' as country,p.fetched_at
@@ -36,6 +45,8 @@ with countries (display_order, code, name) as (
     cross join lateral jsonb_array_elements(p.payload->'items') c(item)
     where t.dataset='live' and t.platform='youtube' and t.source='category_top' and t.access_scope='public'
       and t.status='succeeded' and t.expires_at>now() and (t.dashboard_allowed or not $5::boolean)
+      and exists (select 1 from missing_profiles)
+      and (b.id,c.item->>'id') in (select run_id,channel_id from missing_profiles)
       and p.endpoint='/youtube/v3/channels' and p.http_status=200
       and p.response_key ~ '^local:(channels|(regional|popular|reference|discovered)-channels|travel-channels:[0-9a-f]{24})$'
       and (p.fetched_at at time zone 'Asia/Seoul')::date=b.archive_day
@@ -76,12 +87,11 @@ with countries (display_order, code, name) as (
             'views', metrics.views, 'likes', metrics.likes, 'comments', metrics.comments
         ) as video
     from selected_runs r
-    join everycoll.items v on v.run_id = r.id and v.kind = 'video'
+    join selected_videos v on v.run_id = r.id
     left join profiles p on p.base_id=r.id and p.channel_id=v.author_external_id
     left join everycoll.items channel
       on channel.run_id = v.run_id and channel.item_key = 'profile:' || v.author_external_id
     left join video_metrics metrics on metrics.run_id=v.run_id and metrics.item_key=v.item_key
-    where r.status = 'succeeded' and v.position between 1 and 1000
 ), lists as materialized (
     select run_id, jsonb_agg(video order by position) as videos from videos group by run_id
 ), expanded_charts as materialized (
@@ -91,7 +101,7 @@ with countries (display_order, code, name) as (
     from selected_runs r join everycoll.kr_chart_work w on w.run_id=r.id
     cross join lateral (select v.position,v.views,v.video from everycoll.kr_registered_chart_videos v
       where v.run_id=w.run_id order by v.views desc,v.position limit 10000) e
-    where r.country_code in ('KR','US') and r.status='succeeded'
+    where not $6::boolean and r.country_code in ('KR','US') and r.status='succeeded'
     group by w.run_id,w.outcome,w.api_calls,w.updated_at
 ), keyword_lists as materialized (
     select k.run_id, jsonb_agg(jsonb_build_object(
@@ -101,7 +111,7 @@ with countries (display_order, code, name) as (
         'evidence', k.evidence
     ) order by k.keyword_rank) as keywords
     from everycoll.youtube_keywords k join selected_runs r on r.id = k.run_id
-    where r.status = 'succeeded'
+    where not $6::boolean and r.status = 'succeeded'
     group by k.run_id
 )
 select jsonb_build_object(

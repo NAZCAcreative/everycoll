@@ -143,7 +143,7 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     }
     const sql = await read('dashboard/rankings.sql');
     const query = async (day, country=null, scheduledFor=null, scope=null) =>
-      JSON.parse((await db.query(sql, [day,country,scheduledFor,scope,false])).rows[0].snapshot);
+      JSON.parse((await db.query(sql, [day,country,scheduledFor,scope,false,false])).rows[0].snapshot);
     const latest = await query(null);
     assert.deepEqual(latest.availableDates, [nextDay, firstDay]);
     assert.equal(latest.archiveDate, nextDay);
@@ -208,8 +208,18 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
       values ('live','youtube','most_popular','v3','public','chart:categories1000','TH','snapshot',$1,$2,'succeeded',now()+interval '1 day',true)
       returning id`,[slot,afterMidnight])).rows[0].id;
     await db.query(`insert into everycoll.items(run_id,item_key,kind,external_id,author_external_id,title,position,position_basis,attributes)
-      values ($1,'video:shared','video',$2,$3,'Shared',1,'response_order','{"channelCountry":"TH"}')`,[thRun,shared.videoId,shared.channelId]);
+      values ($1,'video:shared','video',$2,$3,'Shared',1,'response_order','{}')`,[thRun,shared.videoId,shared.channelId]);
+    const topicRun = (await db.query(`insert into everycoll.collection_runs
+      (dataset,platform,source,api_version,access_scope,scope_key,country_code,reporting_window,scheduled_for,observed_at,status,expires_at,dashboard_allowed)
+      values ('live','youtube','category_top','v3','public','gaming','TH','snapshot',$1,$2,'succeeded',now()+interval '1 day',true)
+      returning id`,[slot,afterMidnight])).rows[0].id;
+    await db.query(`insert into everycoll.api_responses(run_id,response_key,endpoint,fetched_at,http_status,payload)
+      values ($1,'local:channels','/youtube/v3/channels',$2,200,$3)`,[topicRun,afterMidnight,
+      JSON.stringify({items:[{id:shared.channelId,snippet:{country:'TH'}}]})]);
     const updated = createHostedArchive(readRow);
+    const regional = (await updated.regional(nextDay,'TH')).regionalSources.get('TH');
+    assert.equal(regional.videos[0].channelCountry,'TH');
+    assert.equal(Date.parse(regional.videos[0].channelCountryCheckedAt),Date.parse(afterMidnight));
     const paged = await updated.rankingPage(nextDay,'US',parseRankingPage(new URLSearchParams()),
       async videos=>videos, async charts=>charts);
     assert.equal(paged.archiveDate,nextDay);

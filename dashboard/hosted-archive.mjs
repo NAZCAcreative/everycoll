@@ -55,9 +55,9 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
     });
     return batch;
   }
-  function countryFrom(batch, market) {
-    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, market.code].join('/');
-    return markets(key, () => readRankingCountry(query, batch, market, true));
+  function countryFrom(batch, market, regionalOnly = false) {
+    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, market.code, regionalOnly].join('/');
+    return markets(key, () => readRankingCountry(query, batch, market, true, regionalOnly));
   }
   async function rankings(day, code) {
     const batch = await batchFor(day);
@@ -76,7 +76,7 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
   }
   async function regional(day, code) {
     const batch = await batchFor(day);
-    const country = await countryFrom(batch, batch.countries.find(market => market.code === code));
+    const country = await countryFrom(batch, batch.countries.find(market => market.code === code), true);
     // Topic evidence uses only the national base chart from the same slot.
     return prepareArchiveSnapshot({...batch, countries:[country]});
   }
