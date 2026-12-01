@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { PGlite } from '@electric-sql/pglite';
 import { parseArchiveDate, seoulDay } from '../dashboard/archive-date.mjs';
 import { createLatestArchiveReader, parseArchiveCountry, prepareArchiveSnapshot } from '../dashboard/archive-snapshot.mjs';
+import { createHostedArchive } from '../dashboard/hosted-archive.mjs';
 
 test('a scoped archive returns one registered market and excludes foreign entries found in another regional chart', () => {
   const observedAt = '2026-11-29T00:00:00Z';
@@ -141,7 +142,7 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     }
     const sql = await read('dashboard/rankings.sql');
     const query = async (day, country=null, scheduledFor=null, scope=null) =>
-      JSON.parse((await db.query(sql, [day,country,scheduledFor,scope])).rows[0].snapshot);
+      JSON.parse((await db.query(sql, [day,country,scheduledFor,scope,false])).rows[0].snapshot);
     const latest = await query(null);
     assert.deepEqual(latest.availableDates, [nextDay, firstDay]);
     assert.equal(latest.archiveDate, nextDay);
@@ -165,7 +166,7 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     assert.deepEqual(pinned.countries.map(c=>c.code),['KR']);
     assert.deepEqual(pinned.countries[0].expandedChart,expansion);
     const pageSql=await read('dashboard/kr-chart-page.sql');
-    const page=async offset=>(await db.query(pageSql,[expansion.runId,[expansion.positions[offset]]])).rows[0].videos;
+    const page=async offset=>(await db.query(pageSql,[expansion.runId,[expansion.positions[offset]],false])).rows[0].videos;
     assert.equal((await page(0))[0].rank,10001);
     assert.equal((await page(9999))[0].rank,2);
     const usRun = (await db.query(`insert into everycoll.collection_runs
@@ -183,12 +184,22 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     assert.equal(us.target,10000);
     assert.equal(us.count,2);
     assert.deepEqual(us.positions,[1001,1000]);
-    us.videos = (await db.query(pageSql,[usRun,us.positions])).rows[0].videos;
+    us.videos = (await db.query(pageSql,[usRun,us.positions,false])).rows[0].videos;
     const usCountry = JSON.parse(prepareArchiveSnapshot(usSnapshot).response('US').content).country;
     assert.equal(usCountry.videoTarget,10000);
     assert.deepEqual(usCountry.videos.map(v=>[v.channelCountry,v.rank]),[['US',1001],['US',1000]]);
     assert.equal((await query(nextDay,'KR')).countries[0].expandedChart.count,10000);
     assert.ok((await query(firstDay)).countries.every(c=>c.expandedChart===null));
+    const readRow = async (sql, values) => (await db.query(sql, values)).rows[0];
+    assert.deepEqual((await createHostedArchive(readRow).index()).availableDates, []);
+    assert.deepEqual((await readRow(pageSql, [usRun, us.positions, true])).videos, []);
+    await db.query('update everycoll.collection_runs set dashboard_allowed=true where id=$1', [usRun]);
+    const hosted = createHostedArchive(readRow);
+    assert.deepEqual((await hosted.index()).availableDates, [nextDay]);
+    await assert.rejects(hosted.rankings(firstDay), {code:'archive_not_found'});
+    const publicBatch = await hosted.rankings(nextDay);
+    assert.equal(publicBatch.sources.get('KR').status, 'missing');
+    assert.deepEqual(publicBatch.sources.get('US').videos.map(v=>v.rank), [1001,1000]);
     assert.equal(parseArchiveDate(new URLSearchParams('date=2028-02-29')), '2028-02-29');
     for (const input of ['date=2026-02-29', 'date=2026-11-29&date=2026-11-28', 'date=']) {
       assert.throws(() => parseArchiveDate(new URLSearchParams(input)), { code: 'invalid_date' });
@@ -202,6 +213,7 @@ test('topic archive keeps each regional list and its counts on the selected obse
   try {
     await db.exec('create role anon; create role authenticated;');
     await db.exec(await read('supabase/migrations/20261127083635_everycoll_trends.sql'));
+    await db.exec(await read('supabase/migrations/20261127084425_everycoll_display_scope.sql'));
     await db.exec(await read('supabase/migrations/20261129000000_everycoll_youtube_keywords.sql'));
     const yesterday = seoulDay(new Date(Date.now() - 86_400_000).toISOString());
     const earlier = seoulDay(new Date(Date.now() - 2 * 86_400_000).toISOString());
@@ -220,7 +232,7 @@ test('topic archive keeps each regional list and its counts on the selected obse
       [run.rows[0].id,title,JSON.stringify([{rank:1,source:'title'}])]);
     }
     const sql = await read('dashboard/topic-rankings.sql');
-    const get = async (day,topic,code='KR') => JSON.parse((await db.query(sql,[day,code,topic])).rows[0].snapshot);
+    const get = async (day,topic,code='KR') => JSON.parse((await db.query(sql,[day,code,topic,false])).rows[0].snapshot);
     const first = await get(earlier,'travel');
     assert.deepEqual(first.counts,{gaming:1,travel:1});
     assert.equal(Date.parse(first.scheduledFor), Date.parse(earlier + 'T00:00:00Z'));
@@ -266,7 +278,7 @@ test('topic archive keeps each regional list and its counts on the selected obse
     assert.deepEqual(travel.channelPageKeys,['local:channels','local:regional-videos','local:search','local:uploads:'+channel]);
     const pageSql = await read('dashboard/topic-channel-pages.sql');
     const page = async (keys,code,day) => (await db.query(pageSql,[
-      JSON.stringify(keys.map(key=>({run_id:travel.runId,response_key:key}))),code,day
+      JSON.stringify(keys.map(key=>({run_id:travel.runId,response_key:key}))),code,day,false
     ])).rows[0].pages;
     const firstPage = await page(travel.channelPageKeys.slice(0,2),'KR',earlier);
     const secondPage = await page(travel.channelPageKeys.slice(2),'KR',earlier);
@@ -274,6 +286,13 @@ test('topic archive keeps each regional list and its counts on the selected obse
     assert.deepEqual(firstPage[0].payload,{items:[]});
     assert.deepEqual(await page(travel.channelPageKeys,'US',earlier),[]);
     assert.deepEqual(await page(travel.channelPageKeys,'KR',yesterday),[]);
+    const readRow = async (sql, values) => (await db.query(sql, values)).rows[0];
+    const hosted = createHostedArchive(readRow);
+    assert.deepEqual((await hosted.topics('KR', earlier)).topics, {});
+    await db.query('update everycoll.collection_runs set dashboard_allowed=true where id=$1', [source.id]);
+    const visible = await hosted.topics('KR', earlier);
+    assert.deepEqual(Object.keys(visible.topics), ['travel']);
+    assert.equal(visible.topics.travel.channelPages.length, travel.channelPageKeys.length);
     await db.query("update everycoll.collection_runs set parameters=parameters || '{\"regionCode\":\"US\"}' where id=$1",[source.id]);
     assert.equal((await get(earlier,'all')).topics.travel.channelPageKeys,null);
   } finally { await db.close(); }

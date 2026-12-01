@@ -1,18 +1,16 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import { dashboardDatabase } from './postgres.mjs';
 
 const helper = fileURLToPath(new URL('./briefing-store.ps1', import.meta.url));
-const pools = new Map();
 const unavailable = () => Object.assign(new Error('unavailable'), { code: 'unavailable' });
 
 export async function privateStore(service, action, handle, settings) {
   const account = service === 'account';
-  const url = (account && process.env.EVERYCOLL_ACCOUNT_DATABASE_URL) || process.env.EVERYCOLL_BRIEFING_DATABASE_URL;
+  const url = (account && process.env.EVERYCOLL_ACCOUNT_DATABASE_URL) || process.env.EVERYCOLL_BRIEFING_DATABASE_URL
+    || process.env.EVERYCOLL_DASHBOARD_DATABASE_URL;
   if (url) {
-    if (!pools.has(url)) pools.set(url, new pg.Pool({ connectionString: url, max: 4,
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, application_name: 'everycoll-dashboard' }));
-    const db = pools.get(url);
+    const db = dashboardDatabase(url);
     const { rows } = !account && action === 'preview'
       ? await db.query('select everycoll.briefing_preview($1,$2,$3::date) as result', [settings.country,settings.topic,settings.date])
       : await db.query(account ? 'select everycoll.account_access($1,$2,$3::jsonb) as result' :

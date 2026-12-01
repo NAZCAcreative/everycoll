@@ -8,6 +8,18 @@ const currentKey = 'sample-current-value';
 const replacementKey = 'sample-replacement-value';
 const setup = '/api/live/credentials';
 
+test('hosted chart reads accept the HTTPS origin and never register a visitor key', async () => {
+  const host = 'everycoll.example', headers = {host, origin:'https://' + host};
+  const handler = createLiveHandler({hosted:true, readKey:async () => null});
+  const missing = await call(handler, '/api/live?country=US', {headers});
+  assert.equal(missing.status, 503);
+  assert.equal(missing.body.error, 'live_unconfigured');
+  assert.equal((await call(handler, '/api/live?country=US', {headers:{host,origin:'https://elsewhere.example'}})).status, 403);
+  for (const local of [headers, {host:'localhost:3008', origin}]) {
+    assert.equal((await call(handler, setup, {method:'POST', headers:local})).status, 403);
+  }
+});
+
 test('the candidate board refreshes only selected public titles and validates its batch before accessing YouTube', async t => {
   const id = 'abcdefghijk', other = 'ABCDEFGHIJK';
   const handler = createLiveHandler({ readKey: async () => currentKey });

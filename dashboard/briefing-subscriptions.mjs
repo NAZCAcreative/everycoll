@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { privateStore } from './private-store.mjs';
-import { readInput, respond, sameOrigin } from './private-http.mjs';
+import { clientAddress, readInput, respond, sameOrigin } from './private-http.mjs';
 import { catalog } from './chart.mjs';
 import { parseArchiveDate } from './archive-date.mjs';
 import { categoryEvidenceVersion } from '../worker/regional-topics.mjs';
@@ -53,7 +53,7 @@ function reviewedEdition(card) {
 }
 
 export function createBriefingHandler({storage=briefingStorage, readEdition,
-  now=Date.now, publicOrigin=process.env.EVERYCOLL_PUBLIC_ORIGIN, readAccount} = {}) {
+  now=Date.now, publicOrigin=process.env.EVERYCOLL_PUBLIC_ORIGIN, readAccount, hosted=false} = {}) {
   const requests = new Map();
   const editions = new Map();
   async function edition(settings, preview = false) {
@@ -88,7 +88,7 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
       }
       if (method !== 'GET') {
         if (!sameOrigin(req,expectedOrigin)) return respond(res,403,{error:'origin'});
-        const at = now(), ip = req.socket.remoteAddress;
+        const at = now(), ip = clientAddress(req, hosted);
         for (const [key,entry] of requests) { if (entry.until > at) break; requests.delete(key); }
         if (!requests.has(ip)) {
           if (requests.size >= 4096) requests.delete(requests.keys().next().value);
@@ -103,7 +103,7 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
       if (actor !== undefined && actor !== (account?.id || 'guest'))
         return respond(res,409,{error:'different_account'});
       const known = !!account || /^[A-Za-z0-9_-]{43}$/.test(value || '');
-      const secure = req.socket.encrypted || expectedOrigin?.startsWith('https://');
+      const secure = hosted || req.socket.encrypted || expectedOrigin?.startsWith('https://');
       const attributes = '; Path=/api/briefing; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '');
       if (method === 'DELETE' && !known) return respond(res,200,{cancelled:true});
       if (method === 'PATCH' && !known) return respond(res,404,{error:'missing'});
@@ -116,6 +116,12 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
         const issue = history.issue;
         if (!issue) return respond(res,200,history);
         const cards = await Promise.all(issue.topics.map(async original => {
+          if (hosted) {
+            const updated = await edition({country:issue.country,topic:original.topic,date:issue.archiveDate});
+            if (updated.archiveDate === issue.archiveDate && Date.parse(updated.scheduledFor) === Date.parse(issue.scheduledFor))
+              return updated;
+            return {code:issue.country,topic:original.topic,archiveDate:issue.archiveDate,status:'missing',videos:[],keywords:[]};
+          }
           const card = reviewedEdition(original);
           if (!readEdition || card.status !== 'classification_pending') return card;
           const updated = await edition({country:issue.country,topic:card.topic,date:issue.archiveDate}).catch(() => null);

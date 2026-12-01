@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { privateStore } from './private-store.mjs';
-import { readInput, requestError, respond, sameOrigin } from './private-http.mjs';
+import { clientAddress, readInput, requestError, respond, sameOrigin } from './private-http.mjs';
 
 const derive = promisify(scrypt);
 const hash = text => createHash('sha256').update(text).digest('hex');
@@ -51,7 +51,7 @@ function importEntries(entries) {
 }
 
 export function createAccounts({storage = (action, token, data) => privateStore('account',action,token,data),
-  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN} = {}) {
+  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false} = {}) {
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
   const attempts = new Map();
   let deriving = 0;
@@ -84,7 +84,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     return row;
   }
   function cookie(req, token='') {
-    const secure = req.socket.encrypted || expectedOrigin?.startsWith('https://');
+    const secure = hosted || req.socket.encrypted || expectedOrigin?.startsWith('https://');
     return {'Set-Cookie':sessionName+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+
       (token ? sessionSeconds : 0)+(secure ? '; Secure' : '')};
   }
@@ -123,7 +123,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
         }
         return respond(res,200,checked(await storage(op,oldToken,{...fields,actor})));
       }
-      const ip = req.socket.remoteAddress || 'local';
+      const ip = clientAddress(req, hosted);
       take('ip/'+action+'/'+ip,action === 'signup' ? 12 : 75);
       const data = await readInput(req);
       if (!data || typeof data !== 'object') throw requestError('invalid_request');

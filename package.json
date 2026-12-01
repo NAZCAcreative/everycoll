@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "build": "node deploy/build-dashboard.mjs",
     "dashboard": "node dashboard/server.mjs",
     "plan": "node worker/cli.mjs plan",
     "check": "node worker/cli.mjs check",

@@ -40,6 +40,7 @@ function protectData(operation, input) {
 }
 
 async function readConfiguredKey() {
+  if (process.env.VERCEL === '1') return candidate(process.env.YOUTUBE_API_KEY);
   const destination = storagePath();
   if (destination) {
     try {

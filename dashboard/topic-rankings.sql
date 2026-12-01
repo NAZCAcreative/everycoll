@@ -2,7 +2,7 @@ with eligible as (
     select r.*, (r.observed_at at time zone 'Asia/Seoul')::date as archive_day
     from everycoll.collection_runs r
     where r.dataset='live' and r.source='category_top' and r.platform='youtube' and r.access_scope='public'
-      and r.country_code=$2::text and r.expires_at > now()
+      and r.country_code=$2::text and r.expires_at > now() and (r.dashboard_allowed or not $4::boolean)
 ), batch as (
     select scheduled_for, archive_day from eligible where status='succeeded'
       and ($1::date is null or archive_day=$1::date)

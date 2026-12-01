@@ -1,0 +1,208 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { sendBody } from './response-body.mjs';
+import { renderStudio } from './studio-page.mjs';
+import { catalog, createTopicMarket } from './chart.mjs';
+import { archiveTopicMarket, previousViewIndex, topicPreview, withArchivedChannels } from './archive-topics.mjs';
+import { localChannelVideos } from '../worker/channel-topics.mjs';
+import { createArchiveFormatReader } from './archive-formats.mjs';
+import { createArchiveCountryScoper } from './channel-countries.mjs';
+import { topicById } from '../worker/youtube-topics.mjs';
+import { parseArchiveCountry } from './archive-snapshot.mjs';
+import { createLiveHandler } from './live-route.mjs';
+import { createLiveTopicReader } from './live.mjs';
+import { getLiveKey } from './live-credentials.mjs';
+import { parseArchiveDate, seoulDay } from './archive-date.mjs';
+import { createBriefingHandler } from './briefing-subscriptions.mjs';
+import { createAccounts } from './accounts.mjs';
+
+const directory = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.join(directory, 'public');
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+
+function send(req, res, status, type, content, headers = {}) {
+  res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin', ...headers });
+  return sendBody(res, req.method === 'HEAD' ? undefined : content);
+}
+
+export function createDashboard({ archive, hosted = false, localTopics, readArchiveBriefing = hosted,
+  readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper() }) {
+  const refreshInterval = 15 * 60_000;
+  const pendingTopicReads = new Map();
+  const topicHistory = new Map();
+  const discoveryCache = new Map();
+  const accounts = createAccounts({hosted});
+  const handleBriefing = createBriefingHandler({
+    hosted,
+    readAccount: accounts.session,
+    readEdition: readArchiveBriefing
+      ? async ({ country, topic, date }, preview) => topicPreview(await loadArchiveTopic(country, topicById.get(topic), date, 'video', 'default', preview))
+      : undefined,
+  });
+  const handleLive = createLiveHandler({
+    hosted,
+    readArchiveCountry: async (code, day) => (await archiveWithFormats(day, code)).sources.get(code),
+    readCasePrevious: async (code, day) => {
+      const prior = previousDay(day);
+      const [archive, local] = await Promise.all([
+        archiveWithFormats(prior, code).catch(() => null), localTopics?.read(code, prior).catch(() => null),
+      ]);
+      return previousViewIndex(code, prior, [archive?.sources.get(code), archive?.regionalSources.get(code), ...(local?.charts ?? [])]);
+    },
+    readArchiveTopic: loadArchiveTopic,
+    readLiveTopic: createLiveTopicReader(getLiveKey,Date.now,fetch,localTopics,code => {
+      for (const key of topicHistory.keys()) if (key.startsWith('studio/' + code + '/')) topicHistory.delete(key);
+    }, previousViews),
+  });
+
+  async function archiveWithFormats(day, code) {
+    const record = await archive.rankings(day);
+    await record.includeFormats(code, readFormats, scopeArchivedCharts);
+    return record;
+  }
+
+  function readTopicArchive(code, day) {
+    const key = code + '/' + (day ?? '');
+    if (!pendingTopicReads.has(key)) {
+      pendingTopicReads.set(key, archive.topics(code,day).finally(() => pendingTopicReads.delete(key)));
+    }
+    return pendingTopicReads.get(key);
+  }
+
+  function previousDay(day) {
+    return new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+  }
+
+  async function previousViews(code, day) {
+    const priorDay = previousDay(day);
+    const [local, topics, national] = await Promise.all([
+      localTopics?.read(code,priorDay), readTopicArchive(code,priorDay).catch(() => null),
+      archive.rankings(priorDay).catch(() => null),
+    ]);
+    const charts = [...(local?.charts ?? []), national?.regionalSources.get(code)];
+    if (topics?.archiveDate === priorDay) for (const [id,run] of Object.entries(topics.topics)) {
+      const topic = topicById.get(id);
+      if (!topic || run.status !== 'succeeded') continue;
+      const localRows = localChannelVideos(code,topic,run.channelPages).map(({video,origin}) => ({
+        videoId:video.id,views:video.statistics?.viewCount,observedAt:origin.observedAt,
+      }));
+      charts.push({...run,code,videos:[...(run.videos ?? []),...localRows]});
+    }
+    return previousViewIndex(code,priorDay,charts);
+  }
+
+  async function loadArchiveTopic(code, topic, day, format = null, order = 'default', includeLocal = true) {
+    const key = [includeLocal ? 'studio' : 'briefing', code, day].join('/');
+    const cachedTopic = topicHistory.get(key);
+    if (cachedTopic && Date.now() < cachedTopic.expires) return (await cachedTopic.value)(topic.id, format, order);
+    const entry = { expires: Infinity };
+    entry.value = (async () => {
+      try {
+        const days = includeLocal && localTopics ? await localTopics.dates(code) : [];
+        const selectedDay = day || days[0];
+        const local = days.includes(selectedDay) ? await localTopics.read(code,selectedDay) : null;
+        const data = await readTopicArchive(code, day).catch(error => {
+          if (!local) throw error;
+          return {code, availableDates:[], topics:{}};
+        });
+        data.availableDates = [...new Set([...data.availableDates,...days])].sort().reverse();
+        const remoteAt = Math.max(0,...Object.values(data.topics ?? {}).map(run => Date.parse(run.observedAt) || 0));
+        if (local && (!data.archiveDate || local.archiveDate > data.archiveDate ||
+          (local.archiveDate === data.archiveDate && Date.parse(local.observedAt) >= remoteAt))) {
+          entry.expires = Math.min(Date.now() + refreshInterval,Date.parse(local.validUntil));
+          const charts = local.charts.map(chart => withArchivedChannels({...chart,archiveDate:local.archiveDate,
+            archiveKind:'local', validUntil:local.validUntil,availableDates:data.availableDates},local.channelPages?.[code+'/'+chart.topic]));
+          return createTopicMarket(await scopeArchivedCharts(charts),previousViews);
+        }
+        const complete = catalog.videoTopics.every(({ id }) => data.topics?.[id]?.status === 'succeeded');
+        let regional;
+        if (data.archiveDate) {
+          try { regional = await archiveWithFormats(data.archiveDate, code); }
+          catch { /* Official observations remain usable when the national archive is unavailable. */ }
+        }
+        const market = await archiveTopicMarket(data, regional, readFormats, previousViews, scopeArchivedCharts);
+        entry.expires = Math.min(Date.now() + (complete && regional ? refreshInterval : 15_000), Date.parse(data.validUntil) || Infinity,
+          regional?.expires || Infinity);
+        return market;
+      } catch {
+        if (topicHistory.get(key) === entry) topicHistory.delete(key);
+        throw Object.assign(new Error(), { code: 'rankings_unavailable' });
+      }
+    })();
+    if (topicHistory.size >= 20) topicHistory.delete(topicHistory.keys().next().value);
+    topicHistory.set(key, entry);
+    return (await entry.value)(topic.id, format, order);
+  }
+
+  async function discoveryReport(day) {
+    const date = day ?? seoulDay(new Date().toISOString());
+    const cached = discoveryCache.get(date);
+    if (cached && cached.until > Date.now()) return cached.promise;
+    const promise = archive.discovery(date);
+    if (discoveryCache.size>=8) discoveryCache.delete(discoveryCache.keys().next().value);
+    discoveryCache.set(date,{until:Date.now()+120000,promise});
+    try { return await promise; }
+    catch {
+      discoveryCache.delete(date);
+      throw Object.assign(new Error(),{code:'rankings_unavailable'});
+    }
+  }
+
+  return async function handleDashboard(req, res) {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/account/')) return await accounts.handle(req,res,url);
+      if (['/api/briefing/subscription','/api/briefing/options','/api/briefing/edition','/api/briefing/issues'].includes(url.pathname))
+        return await handleBriefing(req,res,url);
+      if (['/api/live', '/api/live/credentials', '/api/filtered', '/api/channel-cases', '/api/candidate-videos', '/api/keyword-score', '/api/topic-chart'].includes(url.pathname)) return await handleLive(req, res, url);
+      if (!['GET', 'HEAD'].includes(req.method)) return send(req, res, 405, 'text/plain', '', { Allow: 'GET, HEAD' });
+      const pathname = decodeURIComponent(url.pathname);
+      if (pathname === '/api/discovery') {
+        const report = await discoveryReport(parseArchiveDate(url.searchParams));
+        return send(req,res,report ? 200 : 404,'application/json; charset=utf-8',JSON.stringify(report ?? {error:'archive_not_found'}),
+          {'Cache-Control':'private, no-cache'});
+      }
+      if (pathname === '/api/collection-review') {
+        const report = await archive.review(parseArchiveDate(url.searchParams));
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(report),{'Cache-Control':'no-store'});
+      }
+      if (pathname === '/api/rankings/dates') {
+        const { archiveDate, availableDates } = await archive.index();
+        return send(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ archiveDate, availableDates }),
+          { 'Cache-Control': 'private, no-cache' });
+      }
+      if (pathname === '/api/rankings') {
+        res.setHeader('Cache-Control', 'private, no-cache');
+        const code = parseArchiveCountry(url.searchParams);
+        const record = await archiveWithFormats(parseArchiveDate(url.searchParams), code);
+        const { content, tag } = record.response(code);
+        if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); return res.end(); }
+        return send(req, res, 200, 'application/json; charset=utf-8', content,
+          { 'Cache-Control': 'private, no-cache', ETag: tag });
+      }
+      const chartKeys = ['country','view','topic','date','mode','list','format','category','subscribers','days','minViews','publishedOn'];
+      const page = pathname === '/' ? (chartKeys.some(key => url.searchParams.has(key)) ? '/index.html' : '/briefing.html')
+        : pathname === '/studio' ? '/index.html' : pathname;
+      const file = path.resolve(publicDir, '.' + page);
+      const type = types[path.extname(file)];
+      if (!file.startsWith(publicDir + path.sep) || !type) return send(req, res, 404, 'text/plain', 'Not found');
+      const content = file === path.join(publicDir, 'index.html')
+        ? renderStudio(await readFile(file, 'utf8'))
+        : await readFile(file);
+      return send(req, res, 200, type, content, { 'Cache-Control': 'no-cache' });
+    } catch (error) {
+      if (['rankings_unavailable', 'rankings_expired', 'archive_not_found', 'invalid_date', 'invalid_country'].includes(error.code)) {
+        const status = error.code === 'archive_not_found' ? 404 : ['invalid_date', 'invalid_country'].includes(error.code) ? 400 : 503;
+        return send(req, res, status, 'application/json; charset=utf-8',
+          JSON.stringify({ ...catalog, availableDates: error.availableDates, error: error.code }), { 'Cache-Control': 'no-store' });
+      }
+      const status = error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 404 : error instanceof URIError ? 400 : 500;
+      return send(req, res, status, 'text/plain', http.STATUS_CODES[status]);
+    }
+  };
+}

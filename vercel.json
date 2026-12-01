@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "regions": ["sin1"],
+  "functions": {
+    "api/dashboard.js": {
+      "maxDuration": 300,
+      "includeFiles": "{dashboard/*.sql,dashboard/public/*.html}",
+      "excludeFiles": "{dashboard/data/**,.env*,release/**}"
+    }
+  },
+  "routes": [
+    { "src": "^/$", "dest": "/api/dashboard?__everycollHome=1" },
+    { "src": "^/studio/?$", "dest": "/index.html" },
+    { "src": "^/api/(.+)$", "dest": "/api/dashboard?__everycollRoute=$1" },
+    { "handle": "filesystem" }
+  ]
+}

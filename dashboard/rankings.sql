@@ -13,7 +13,7 @@ with countries (display_order, code, name) as (
     where r.dataset = 'live' and r.platform = 'youtube'
       and r.source = 'most_popular' and (r.scope_key in ('chart:categories1000', 'chart')
            or r.scope_key ~ '^chart:top([1-9][0-9]{0,2}|1000)$')
-      and r.access_scope = 'public' and r.expires_at > now()
+      and r.access_scope = 'public' and r.expires_at > now() and (r.dashboard_allowed or not $5::boolean)
 ), batch as (
     select scheduled_for, scope_key, archive_day from eligible_runs
     where status = 'succeeded' and ($1::date is null or archive_day = $1::date)
@@ -35,7 +35,8 @@ with countries (display_order, code, name) as (
     join everycoll.api_responses p on p.run_id=t.id
     cross join lateral jsonb_array_elements(p.payload->'items') c(item)
     where t.dataset='live' and t.platform='youtube' and t.source='category_top' and t.access_scope='public'
-      and t.status='succeeded' and t.expires_at>now() and p.endpoint='/youtube/v3/channels' and p.http_status=200
+      and t.status='succeeded' and t.expires_at>now() and (t.dashboard_allowed or not $5::boolean)
+      and p.endpoint='/youtube/v3/channels' and p.http_status=200
       and p.response_key ~ '^local:(channels|(regional|popular|reference|discovered)-channels|travel-channels:[0-9a-f]{24})$'
       and (p.fetched_at at time zone 'Asia/Seoul')::date=b.archive_day
     order by b.id,c.item->>'id',p.fetched_at desc

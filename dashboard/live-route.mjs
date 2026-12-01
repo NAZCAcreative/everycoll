@@ -10,6 +10,8 @@ import { parseScoreTerm, scoreKeyword } from './keyword-score.mjs';
 import { createKeywordSearchReader } from './keyword-search.mjs';
 import { findCases, parseChannelInput } from './channel-cases.mjs';
 import { listYouTubeItems } from '../worker/youtube-api.mjs';
+import { sameOrigin } from './private-http.mjs';
+import { sendBody } from './response-body.mjs';
 
 const reuseMs = 30_000;
 const localHosts = new Set(['localhost:3008', '127.0.0.1:3008', '[::1]:3008']);
@@ -40,7 +42,7 @@ const errors = {
 function sendJson(res, status, data, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
-  res.end(JSON.stringify(data));
+  return sendBody(res, JSON.stringify(data));
 }
 
 function fail(code) {
@@ -73,7 +75,7 @@ function getMarket(code) {
 export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = getLiveKey,
   saveKey = setLiveKey, readArchiveCountry, readStats = getChannelStats, readCases = findCases, readCasePrevious,
   now = Date.now, readKeywordSearch = createKeywordSearchReader({ readKey, now }),
-  readArchiveTopic, readLiveTopic = createLiveTopicReader(readKey, now) } = {}) {
+  readArchiveTopic, readLiveTopic = createLiveTopicReader(readKey, now), hosted = false } = {}) {
   const cache = new Map();
   const recentSources = new Map();
   let registering = false;
@@ -133,8 +135,10 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
     const method = setup ? 'POST' : 'GET';
     if (req.method !== method) return sendJson(res, 405, { error: 'method_not_allowed' }, { Allow: method });
     const { host, origin, 'sec-fetch-site': site } = req.headers;
-    if (!localHosts.has(host) || (origin && origin !== 'http://' + host)
-      || (setup && !origin) || (site && !['none', 'same-origin'].includes(site))) {
+    if (hosted && setup) return sendJson(res, 403, { error: 'local_only' });
+    const allowed = hosted ? (!origin || sameOrigin(req, 'https://' + host)) :
+      localHosts.has(host) && (!origin || origin === 'http://' + host) && (!setup || origin);
+    if (!allowed || (site && !['none', 'same-origin'].includes(site))) {
       return sendJson(res, 403, { error: 'local_only' });
     }
     try {
@@ -209,6 +213,8 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
       } finally { registering = false; }
     } catch (error) {
       const [status, code] = Object.hasOwn(errors, error.code) ? errors[error.code] : [502, 'upstream_unavailable'];
+      if (hosted && ['missing_credentials','invalid_credentials','access_restricted'].includes(code))
+        return sendJson(res, status, { ...catalog, error: 'live_unconfigured' });
       return sendJson(res, status, { ...catalog, error: code });
     }
   };

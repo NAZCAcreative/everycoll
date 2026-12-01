@@ -20,6 +20,10 @@ export function sameOrigin(req, expected) {
     (expected ? origin.origin === expected : origin.host === req.headers.host);
 }
 
+export function clientAddress(req, hosted) {
+  return (hosted && req.headers['x-vercel-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || 'local';
+}
+
 export function respond(res, status, data, headers = {}) {
   res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff',...headers});

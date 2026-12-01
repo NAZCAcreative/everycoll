@@ -1067,6 +1067,7 @@ async function loadCalendarDates() {
 }
 
 const liveErrors = {
+  live_unconfigured: '사이트의 YouTube 연결을 사용할 수 없습니다. 수집 기록을 보거나 관리자에게 문의해 주세요.',
   missing_credentials: '실시간 차트를 조회하려면 YouTube API 키를 연결해 주세요.',
   invalid_credentials: 'YouTube에서 API 키를 승인하지 않았습니다. 키와 API 사용 설정을 확인해 주세요.',
   access_restricted: 'YouTube Data API v3 사용 설정과 이 PC에서 API 키를 사용할 수 있는지 확인해 주세요.',
@@ -1224,7 +1225,7 @@ async function loadLive(key) {
     if (liveRequest !== request) return;
     const problem = error.message;
     const needsKey = ['missing_credentials', 'invalid_credentials', 'access_restricted', 'credential_storage_failed'].includes(problem);
-    const retryLater = !needsKey && !['quota_exceeded', 'unsupported_market', 'invalid_country'].includes(problem);
+    const retryLater = !needsKey && !['quota_exceeded', 'unsupported_market', 'invalid_country','live_unconfigured'].includes(problem);
     const message = liveErrors[problem] || liveErrors.upstream_unavailable;
     notice(message, needsKey ? null : () => loadLive());
     el('message').firstChild.classList.add('notice-error');

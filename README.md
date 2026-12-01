@@ -74,6 +74,16 @@ Google의 국가별 급상승 검색 RSS는 3시간마다 읽어 저장된 현�
 
 Windows에서 [데이터 갱신 스크립트](dashboard/refresh.ps1)는 기존에 등록한 사용자 암호화 Supabase 토큰으로 읽기 전용 조회를 수행한다. 서버는 로컬 접속만 허용하며 조회 결과를 `dashboard/data/`에 보관한다. 저장본이 오래되면 접속 시 다시 조회한다.
 
+## Vercel 대시보드 배포
+
+Vercel에서 GitHub 저장소 루트를 연결하고 운영 브랜치를 `main`으로 지정한다. `npm run build`가 정적 화면과 에셋을 `dist/`에 생성한다. 홈은 `/`, 차트는 `/studio`, 수집일 목록은 `/api/rankings/dates`에서 확인한다. 국가 차트와 분야 기록은 Vercel의 Node.js 함수가 Supabase에서 읽는다. 매일 한국시간 09시 수집과 한국·미국 확장 차트 수집은 Hostinger 타이머가 실행한다.
+
+1. Supabase 마이그레이션을 적용한 뒤 [대시보드 역할 SQL](deploy/vercel/dashboard-role.sql)을 한 번 실행하고 `psql`의 `\password everycoll_dashboard`로 비밀번호를 설정한다.
+2. Vercel 프로젝트의 Production 환경 변수 `EVERYCOLL_DASHBOARD_DATABASE_URL`에 해당 역할의 TLS PostgreSQL 풀러 연결 문자열을 등록한다. Supabase 인증 기관이 필요하면 `EVERYCOLL_DATABASE_CA`에 프로젝트에서 받은 루트 인증서의 PEM 본문을 넣는다. 이 역할은 공개 승인을 받은 차트와 수집 집계를 조회하고 계정·구독용 함수를 호출한다. 기존 비공개 저장소 계정을 사용할 때는 `EVERYCOLL_BRIEFING_DATABASE_URL`과 `EVERYCOLL_ACCOUNT_DATABASE_URL`을 각각 지정할 수 있다.
+3. 실시간 YouTube 조회를 운영할 경우 Vercel의 서버 환경 변수 `YOUTUBE_API_KEY`를 등록한다. 환경 변수 변경은 다음 배포부터 적용된다.
+
+수집일 달력에는 `dashboard_allowed=true`인 미만료 국가 차트의 한국 날짜가 표시된다. Hostinger의 `EVERYCOLL_DISPLAY_SOURCES`에 `most_popular`를 지정하면 이후 국가·분야 수집 회차가 공개 대상으로 저장된다. 이미 수집한 회차는 저장된 공개 설정을 따른다.
+
 ## 수집기 실행과 Hostinger 예약
 
 Node.js 22 이상에서 `npm ci`, `npm run plan`, `npm test` 순서로 설정 계획과 저장 테스트를 확인할 수 있다. 실수집은 `node --env-file=.env.local worker/cli.mjs run`이고, 사전 점검은 끝의 `run`을 `check`로 바꾼다. 설정 예시는 [.env.example](.env.example)에 있다.
