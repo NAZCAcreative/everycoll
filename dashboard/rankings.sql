@@ -40,6 +40,15 @@ with countries (display_order, code, name) as (
       and p.response_key ~ '^local:(channels|(regional|popular|reference|discovered)-channels|travel-channels:[0-9a-f]{24})$'
       and (p.fetched_at at time zone 'Asia/Seoul')::date=b.archive_day
     order by b.id,c.item->>'id',p.fetched_at desc
+), video_metrics as materialized (
+    select m.run_id,m.item_key,
+        max(m.value) filter (where m.metric_name='statistics.viewCount') as views,
+        max(m.value) filter (where m.metric_name='statistics.likeCount') as likes,
+        max(m.value) filter (where m.metric_name='statistics.commentCount') as comments
+    from selected_runs r join everycoll.metrics m on m.run_id=r.id
+    where r.status='succeeded' and m.metric_scope='object_total' and m.period='lifetime'
+      and m.metric_name in ('statistics.viewCount','statistics.likeCount','statistics.commentCount')
+    group by m.run_id,m.item_key
 ), videos as (
     select r.id as run_id, v.position,
         jsonb_build_object(
@@ -71,14 +80,7 @@ with countries (display_order, code, name) as (
     left join profiles p on p.base_id=r.id and p.channel_id=v.author_external_id
     left join everycoll.items channel
       on channel.run_id = v.run_id and channel.item_key = 'profile:' || v.author_external_id
-    left join lateral (
-        select max(m.value) filter (where m.metric_name = 'statistics.viewCount') as views,
-            max(m.value) filter (where m.metric_name = 'statistics.likeCount') as likes,
-            max(m.value) filter (where m.metric_name = 'statistics.commentCount') as comments
-        from everycoll.metrics m
-        where m.run_id = v.run_id and m.item_key = v.item_key
-          and m.metric_scope = 'object_total' and m.period = 'lifetime'
-    ) metrics on true
+    left join video_metrics metrics on metrics.run_id=v.run_id and metrics.item_key=v.item_key
     where r.status = 'succeeded' and v.position between 1 and 1000
 ), lists as materialized (
     select run_id, jsonb_agg(video order by position) as videos from videos group by run_id

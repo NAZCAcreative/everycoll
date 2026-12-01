@@ -1220,6 +1220,7 @@ body[data-mode="live"] main { --lime: #8be9ca; }
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.page-size { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .list-pagination button, .list-pagination select {
   min-height: 34px;
   padding: 4px 9px;

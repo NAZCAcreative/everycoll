@@ -38,6 +38,7 @@ $query = $query.Replace('$1::date', $dateLiteral + '::date')
 if ($Topic -and !$DailyReview) {
     if (!$Country) { throw 'Missing country.' }
     $query = $query.Replace('$2::text', "'" + $Country + "'::text").Replace('$3::text', "'" + $Topic + "'::text").Replace('$4::boolean','false::boolean')
+    $query = $query.Replace('$5::text','null::text')
 }
 $body = [Text.Encoding]::UTF8.GetBytes((@{query=$query} | ConvertTo-Json -Compress))
 $response = Invoke-WebRequest -UseBasicParsing -Method Post -TimeoutSec 40 -ErrorAction Stop -Uri 'https://api.supabase.com/v1/projects/woajelcxewisysfugeie/database/query' -Headers @{Authorization=('Bearer '+$token)} -ContentType 'application/json; charset=utf-8' -Body $body

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
-const [rankingSql, pageSql, marketSql, channelSql, reviewSql, overlapSql] = await Promise.all([
-  'rankings.sql', 'kr-chart-page.sql', 'topic-rankings.sql', 'topic-channel-pages.sql', 'daily-review.sql', 'rank-overlaps.sql',
+const [rankingSql, pageSql, marketSql, channelSql, reviewSql, overlapSql, pageIndexSql] = await Promise.all([
+  'rankings.sql', 'kr-chart-page.sql', 'topic-rankings.sql', 'topic-channel-pages.sql', 'daily-review.sql', 'rank-overlaps.sql', 'expanded-page-index.sql',
 ].map(name => readFile(new URL(name, import.meta.url), 'utf8')));
 
 async function parallel(input, read) {
@@ -17,8 +17,8 @@ async function parallel(input, read) {
   return results;
 }
 
-export async function readTopicBatch(query, country, day, publicOnly) {
-  const market = JSON.parse((await query(marketSql,[day,country,'all',publicOnly])).snapshot);
+export async function readTopicBatch(query, country, day, publicOnly, topic = null) {
+  const market = JSON.parse((await query(marketSql,[day,country,'all',publicOnly,topic])).snapshot);
   if (market.code !== country || (day && market.archiveDate && market.archiveDate !== day)) throw new Error('archive_batch_changed');
   // Fetch only the response keys from the dated edition. A full travel edition
   // can contain hundreds of upload pages, too large for one SQL response.
@@ -104,4 +104,17 @@ export async function readOverlappingMarkets(query, batch, country) {
   if (!ids.size) return [];
   const result = await query(overlapSql, [batch.scheduledFor, batch.scopeKey, batch.archiveDate, country.code, [...ids]]);
   return result.codes;
+}
+
+export async function readExpandedPageIndex(query, batch, market) {
+  if (market.status !== 'succeeded' || !['KR','US'].includes(market.code)) return null;
+  const result = await query(pageIndexSql, [batch.scheduledFor,batch.scopeKey,market.code,batch.archiveDate]);
+  return result?.edition;
+}
+
+export async function readExpandedPage(query, runId, positions) {
+  if (!positions.length) return [];
+  const {videos} = await query(pageSql, [runId, positions, true]);
+  if (videos.length !== positions.length) throw Object.assign(new Error('Edition changed'), {code:'archive_page_changed'});
+  return videos;
 }

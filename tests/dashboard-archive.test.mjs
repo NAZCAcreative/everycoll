@@ -9,6 +9,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { parseArchiveDate, seoulDay } from '../dashboard/archive-date.mjs';
 import { createLatestArchiveReader, parseArchiveCountry, prepareArchiveSnapshot } from '../dashboard/archive-snapshot.mjs';
 import { createHostedArchive } from '../dashboard/hosted-archive.mjs';
+import { parseRankingPage } from '../dashboard/ranking-pages.mjs';
 
 test('a scoped archive returns one registered market and excludes foreign entries found in another regional chart', () => {
   const observedAt = '2026-11-29T00:00:00Z';
@@ -209,6 +210,12 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     await db.query(`insert into everycoll.items(run_id,item_key,kind,external_id,author_external_id,title,position,position_basis,attributes)
       values ($1,'video:shared','video',$2,$3,'Shared',1,'response_order','{"channelCountry":"TH"}')`,[thRun,shared.videoId,shared.channelId]);
     const updated = createHostedArchive(readRow);
+    const paged = await updated.rankingPage(nextDay,'US',parseRankingPage(new URLSearchParams()),
+      async videos=>videos, async charts=>charts);
+    assert.equal(paged.archiveDate,nextDay);
+    assert.deepEqual(paged.country.videos.map(v=>v.rank),[1001,1000]);
+    assert.equal(paged.country.pageInfo.total,2);
+    assert.equal((await updated.relatedRanks(nextDay,'US',shared.videoId))[0].code,'TH');
     const scoped = JSON.parse((await updated.rankings(nextDay,'US')).response('US').content);
     const all = JSON.parse((await updated.rankings(nextDay)).response('US').content);
     assert.deepEqual(scoped.otherRanks, all.otherRanks);
@@ -246,7 +253,7 @@ test('topic archive keeps each regional list and its counts on the selected obse
       [run.rows[0].id,title,JSON.stringify([{rank:1,source:'title'}])]);
     }
     const sql = await read('dashboard/topic-rankings.sql');
-    const get = async (day,topic,code='KR') => JSON.parse((await db.query(sql,[day,code,topic,false])).rows[0].snapshot);
+    const get = async (day,topic,code='KR',focus=null) => JSON.parse((await db.query(sql,[day,code,topic,false,focus])).rows[0].snapshot);
     const first = await get(earlier,'travel');
     assert.deepEqual(first.counts,{gaming:1,travel:1});
     assert.equal(Date.parse(first.scheduledFor), Date.parse(earlier + 'T00:00:00Z'));
@@ -289,6 +296,10 @@ test('topic archive keeps each regional list and its counts on the selected obse
         "values ($1,$2,$3,$4,200,'{\"items\":[]}')",[source.id,key,'/youtube/v3/'+endpoint,day+'T00:00:00Z']);
     }
     const travel = (await get(earlier,'all')).topics.travel;
+    const focused = await get(earlier,'all','KR','travel');
+    assert.deepEqual(focused.topics,{travel});
+    assert.equal(focused.scheduledFor,first.scheduledFor);
+    assert.equal(focused.validUntil,first.validUntil);
     assert.deepEqual(travel.channelPageKeys,['local:channels','local:regional-videos','local:search','local:uploads:'+channel]);
     const pageSql = await read('dashboard/topic-channel-pages.sql');
     const page = async (keys,code,day) => (await db.query(pageSql,[

@@ -24,7 +24,8 @@ function renderTopicList(chart, label, wordList, verified) {
   const policy = chart.sample;
   const travel = policy?.kind === 'channels';
   const creators = travel && !verified;
-  const page = topicPages.slice(verified ? data : [],[mode,chart.code,chart.topic,chart.archiveDate,chart.observedAt,chart.ranking,verified].join('/'));
+  const page = topicPages.slice(wordList ? chart.keywords : data,
+    [mode,chart.code,chart.topic,chart.archiveDate,chart.observedAt,chart.ranking,chart.format,verified,wordList].join('/'));
   const checks = el('topicChecks');
   const statuses = {included:'분야 후보 확인',unchecked:'확인 미완료',country_unverified:'등록 국가 미확인',
     no_recent_upload:'최근 28일 공개 업로드 없음',no_eligible_video:'분류·공개 조건을 충족한 영상 없음'};
@@ -74,7 +75,7 @@ function renderTopicList(chart, label, wordList, verified) {
       coverage + '. ' + source + '에서 확인한 표현을 채널 수 순으로 표시합니다. 키워드를 누르면 근거 영상을 볼 수 있습니다.';
     el('topicBasis').replaceChildren(termHelp.annotate([quality,(!policy || words.length) && basis,sample].filter(Boolean).join(' '), '국가 차트에서 분류', '업로더 태그', '근거 영상'));
     const byRank = new Map(data.map(v => [v.rank, v]));
-    rows.replaceChildren(...words.map(item => keywordRow(chart, item, byRank, true, { category: label, format: chart.format })));
+    rows.replaceChildren(...page.map(item => keywordRow(chart, item, byRank, true, { category: label, format: chart.format })));
     return;
   }
   const ranking = chart.ranking === 'growth' ? (chart.comparedVideos ? '전날과 12~36시간 간격으로 관측한 ' + chart.comparedVideos +
@@ -85,7 +86,7 @@ function renderTopicList(chart, label, wordList, verified) {
   const basis = chart.status !== 'succeeded' ? status : (data.length ? coverage : empty) + ' ' + ranking;
   const explain = policy && (!verified || policy.state==='outside_focus') && !data.length && chart.ranking !== 'growth' && chart.status==='succeeded' ? '' : basis;
   el('topicBasis').replaceChildren(termHelp.annotate([quality,explain,sample].filter(Boolean).join(' '), '국가 차트에서 분류'));
-  rows.replaceChildren(...(verified ? page : data).map(v => {
+  rows.replaceChildren(...page.map(v => {
     const row = node('li');
     const link = node('a', 'topic-row');
     link.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.videoId);

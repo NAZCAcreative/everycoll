@@ -1,12 +1,14 @@
-import { readDailyReview, readOverlappingMarkets, readRankingBatch, readRankingCountry, readRankingIndex, readTopicBatch } from './archive-query.mjs';
-import { prepareArchiveSnapshot } from './archive-snapshot.mjs';
+import { readDailyReview, readExpandedPage, readExpandedPageIndex, readOverlappingMarkets, readRankingBatch, readRankingCountry, readRankingIndex, readTopicBatch } from './archive-query.mjs';
+import { otherCountryRanks, prepareArchiveSnapshot } from './archive-snapshot.mjs';
+import { createRankingPages } from './ranking-pages.mjs';
+import { seoulDay } from './archive-date.mjs';
 import { dashboardDatabase } from './postgres.mjs';
 
 // Share in-flight reads within a warm instance. A cold instance always starts
 // from PostgreSQL, including the calendar and the actual dated batch.
 function cachedReads(limit, ttl, now) {
   const cache = new Map();
-  return (key, load) => {
+  function read(key, load) {
     const prior = cache.get(key);
     if (prior && prior.until > now()) return prior.value;
     cache.delete(key);
@@ -22,7 +24,9 @@ function cachedReads(limit, ttl, now) {
     });
     cache.set(key, entry);
     return entry.value;
-  };
+  }
+  read.invalidate = key => cache.delete(key);
+  return read;
 }
 
 async function queryArchive(sql, values) {
@@ -41,6 +45,7 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
   const indexes = cachedReads(8, 30_000, now);
   const markets = cachedReads(20, 120_000, now);
   const snapshots = cachedReads(8, 120_000, now);
+  const pageIndexes = cachedReads(12, 120_000, now);
   const index = day => indexes(day ?? '', () => readRankingIndex(query, day, true));
 
   async function batchFor(day) {
@@ -75,9 +80,57 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
     // Topic evidence uses only the national base chart from the same slot.
     return prepareArchiveSnapshot({...batch, countries:[country]});
   }
+  async function rankingPage(day, code, options, readFormats, scopeCountries, retry = true) {
+    const batch = await batchFor(day);
+    const market = batch.countries.find(m => m.code === code);
+    const key = [batch.archiveDate,batch.scheduledFor,batch.scopeKey,code].join('/');
+    const model = await pageIndexes(key, async () => {
+      let source, details;
+      const expanded = await readExpandedPageIndex(query,batch,market);
+      if (expanded && seoulDay(expanded.observedAt) === batch.archiveDate) {
+        const {rows,runId,...metadata} = expanded;
+        const compact = rows.map(([rank,videoId,views,title,channel,channelId,categoryId,tags,topicDetails,duration,
+          embedWidth,embedHeight,publishedAt,type,sourceType,formatCheckedAt,topicCheckedAt]) => ({rank,videoId,views,title,channel,channelId,categoryId,
+          tags,topicDetails,duration,embedWidth,embedHeight,publishedAt,formatCheckedAt,topicCheckedAt,channelCountry:code,chartOrigin:{type,sourceType}}));
+        const [verified] = await scopeCountries([{...market,videos:compact}]);
+        source = {...verified,archiveDate:batch.archiveDate,videos:await readFormats(verified.videos),videoTarget:10000,
+          observedAt:expanded.observedAt,expandedChart:{...metadata,target:10000,count:rows.length}};
+        details = positions => readExpandedPage(query,runId,positions);
+      } else {
+        const record = await regional(day,code);
+        await record.includeFormats(code,readFormats,scopeCountries);
+        source = record.regionalSources.get(code);
+      }
+      return {validUntil:batch.validUntil,read:createRankingPages(source,{details})};
+    });
+    try {
+      return {archiveDate:batch.archiveDate,availableDates:batch.availableDates,validUntil:batch.validUntil,
+        country:await model.read(options)};
+    } catch (error) {
+      if (error.code === 'archive_page_changed') {
+        pageIndexes.invalidate(key);
+        if (retry && !options.edition) return rankingPage(day,code,options,readFormats,scopeCountries,false);
+        throw Object.assign(new Error('Edition changed'), {code:'chart_changed'});
+      }
+      throw error;
+    }
+  }
+  async function relatedRanks(day, code, videoId) {
+    const batch = await batchFor(day), selected = {code,videos:[{videoId}]};
+    const codes = await readOverlappingMarkets(query,batch,selected);
+    const others = await Promise.all(batch.countries.filter(m=>codes.includes(m.code)).map(async market => {
+      const country = await countryFrom(batch,market), expanded = country.expandedChart;
+      if (!expanded || seoulDay(expanded.observedAt) !== batch.archiveDate) return country;
+      const row = await query(`select v.position,v.video from everycoll.kr_registered_chart_videos v
+        join everycoll.collection_runs r on r.id=v.run_id
+        where v.run_id=$1::uuid and v.video_id=$2::text and r.dashboard_allowed and r.expires_at>now()`,[expanded.runId,videoId]);
+      return {...country,expandedChart:null,videos:row && expanded.positions.includes(row.position) ? [row.video] : []};
+    }));
+    return otherCountryRanks(selected,prepareArchiveSnapshot({...batch,countries:others}).sources)[videoId] ?? [];
+  }
   return {
-    index, rankings, regional,
-    topics: (country, day) => readTopicBatch(query, country, day, true),
+    index, rankings, regional, rankingPage, relatedRanks,
+    topics: (country, day, topic) => readTopicBatch(query, country, day, true, topic),
     review: day => readDailyReview(query, day),
     discovery: async day => (await query('select everycoll.discovery_dashboard($1::date) as report', [day])).report,
   };

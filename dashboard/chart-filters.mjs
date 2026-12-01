@@ -45,14 +45,14 @@ function matchesSubscribers(stat, band) {
   return stat.count >= minimum && stat.count < maximum;
 }
 
-export async function selectChartVideos(country, filters, readStats) {
+export async function selectChartVideos(country, filters, readStats, enrich = enrichVideo) {
   const observed = Date.parse(country.observedAt);
   const candidates = country.videos.filter(video => {
     if (filters.minViews && !(Number(video.views) >= filters.minViews)) return false;
     if (!filters.days) return true;
     const age = observed - Date.parse(video.publishedAt);
     return age >= 0 && age <= filters.days * 86_400_000;
-  }).map(enrichVideo).filter(video => (!filters.category || video.category.id === filters.category) &&
+  }).map(enrich).filter(video => (!filters.category || video.category.id === filters.category) &&
     (!filters.format || video.format.id === filters.format));
 
   let selected = candidates;

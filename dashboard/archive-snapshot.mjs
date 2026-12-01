@@ -16,7 +16,7 @@ export function parseArchiveCountry(params) {
 }
 
 // Preserve cross-country ranks in video details without sending the other countries' video lists.
-function otherCountryRanks(country, sources) {
+export function otherCountryRanks(country, sources) {
   const ids = new Set(country.videos.map(video => video.videoId).filter(Boolean));
   const matches = Object.create(null);
   for (const other of sources.values()) {

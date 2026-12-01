@@ -54,11 +54,13 @@ function setScoreDayLimit() {
 }
 setScoreDayLimit();
 scoreDay.value = params.get('publishedOn') || '';
-const videoPages = createListPagination([el('videoPagesTop'), el('videoPagesBottom')], el('rankTitle'), renderRows);
+const videoPages = createListPagination([el('videoPagesTop'), el('videoPagesBottom')], el('rankTitle'),
+  () => pagedVideos() ? loadArchive() : renderRows());
 const keywordPages = createListPagination([el('keywordPagesTop'), el('keywordPagesBottom')], el('recommendationTitle'),
   () => renderRecommendations(country()));
-const topicPages = createListPagination([el('topicPagesTop'),el('topicPagesBottom')],el('topicHeading'),() => showTopicResults(),50);
+const topicPages = createListPagination([el('topicPagesTop'),el('topicPagesBottom')],el('topicHeading'),() => showTopicResults());
 let query = '';
+let searchTimer;
 let archiveCountry = null;
 let archiveRequest = null;
 let archiveCheckedAt = 0;
@@ -241,8 +243,11 @@ function hasAnalysisFilters(settings = filterParams()) {
   return settings.size > Number(settings.has('format'));
 }
 function country() {
+  if (pagedVideos()) return baseCountry();
   return filterParams().size || displayingCollected() ? filteredCountry : baseCountry();
 }
+function pagedVideos() { return mode === 'archive' && view === 'videos'; }
+function archivePageScope() { return JSON.stringify([active,archiveDay,filterParams().toString(),query.trim()]); }
 function syncScoreContext() {
   if (view !== 'keywords') return setScoreContext(null);
   const settings = filterParams();
@@ -305,6 +310,7 @@ async function applyFilters() {
   syncFilters();
   syncScoreContext();
   const base = baseCountry();
+  if (pagedVideos() || (mode === 'archive' && view !== 'topics' && (!base || base.pageInfo))) return loadArchive();
   if (!base) return;
   updateFormatCounts(base.status === 'succeeded' ? base.formatCounts : null);
   if (view === 'cases') {
@@ -462,7 +468,9 @@ function countryMenu() {
 function categoryMenu(c) {
   const items = videos(c);
   const counts = new Map();
-  for (const item of items) {
+  const total = c.pageInfo ? c.formatCounts[activeFormat || 'all'] : items.length;
+  if (c.pageInfo) for (const [id,n] of Object.entries(c.pageInfo.categoryCounts)) counts.set(id,n);
+  else for (const item of items) {
     const id = item.category?.id;
     if (id) counts.set(id, (counts.get(id) || 0) + 1);
   }
@@ -470,11 +478,11 @@ function categoryMenu(c) {
     .filter(({ id }) => counts.has(id) || id === activeCategory)
     .sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0));
   el('categorySection').hidden = !visible.length;
-  el('categoryScope').textContent = countryName(c) + ' 수집 영상 ' + full.format(items.length) + '편 기준 · 영상당 대표 카테고리 1개';
-  el('allCategories').textContent = '모든 카테고리 · ' + full.format(items.length) + '편';
+  el('categoryScope').textContent = countryName(c) + ' 수집 영상 ' + full.format(total) + '편 기준 · 영상당 대표 카테고리 1개';
+  el('allCategories').textContent = '모든 카테고리 · ' + full.format(total) + '편';
   const buttons = visible.map(({ id, label, description }) => {
     const n = counts.get(id) || 0;
-    const percentage = items.length ? (100 * n) / items.length : 0;
+    const percentage = total ? (100 * n) / total : 0;
     const button = node('button', 'category-option');
     button.type = 'button';
     button.dataset.category = id;
@@ -533,7 +541,7 @@ function renderChart(c) {
   if (!c) return;
   const base = baseCountry() || c;
   const settings = filterParams();
-  const n = videos(c).length;
+  const n = c.pageInfo?.selectedCount ?? videos(c).length;
   const filtered = hasAnalysisFilters(settings);
   const scope = formatLabels[activeFormat] || '전체 영상';
   const total = base.formatCounts?.[activeFormat || 'all'] ?? videos(base).length;
@@ -572,9 +580,9 @@ function renderChart(c) {
     return;
   }
   const format = activeFormat;
-  categoryMenu(format ? { ...base, videos: videos(base).filter(v => v.format?.id === format) } : base);
-  const origins = { country: 0, category: 0, channel: 0 };
-  for (const v of videos(c)) {
+  categoryMenu(format && !base.pageInfo ? { ...base, videos: videos(base).filter(v => v.format?.id === format) } : base);
+  const origins = c.pageInfo?.origins || { country: 0, category: 0, channel: 0 };
+  if (!c.pageInfo) for (const v of videos(c)) {
     const type = v.chartOrigin?.type;
     if (type === 'channelFeed' || type === 'channelSearch') origins.channel++;
     else if (type === 'category' || v.chartOrigin?.sourceType === 'category') origins.category++;
@@ -597,7 +605,7 @@ function renderChart(c) {
   );
   el('spotlightScope').textContent = (filtered ? '필터 결과' : formatLabels[activeFormat] || '전체') + ' 순위';
   el('spotlight').replaceChildren(
-    ...videos(c)
+    ...(c.spotlight || videos(c))
       .slice(0, 3)
       .map((v) => {
         const button = node('button', 'spotlight-card');
@@ -703,15 +711,17 @@ function renderRows() {
     node('li', '', text + ' · ' + count + '편'));
   el('categoryKeywordList').replaceChildren(...keywordItems);
   el('categoryKeywords').hidden = !keywordItems.length;
-  const matches = videos(c).filter((v) => {
+  const matches = c.pageInfo ? videos(c) : videos(c).filter((v) => {
     return !term || [v.title, v.channel, ...keywords(v).map((keyword) => keyword.text)]
       .some((text) => searchable(text).includes(term));
   });
   const jump = el('jumpLast');
-  jump.hidden = !!term || matches.length < 2;
+  const total = c.pageInfo?.total ?? matches.length;
+  jump.hidden = !!term || total < 2;
   if (!jump.hidden) jump.textContent = '마지막 영상으로 이동';
-  el('rankCount').textContent = full.format(matches.length) + '편';
-  const pageItems = videoPages.slice(matches, listPageScope(c, term));
+  el('rankCount').textContent = full.format(total) + '편';
+  if (c.pageInfo) videoPages.show(total,archivePageScope(),c.pageInfo.page);
+  const pageItems = c.pageInfo ? matches : videoPages.slice(matches, listPageScope(c, term));
   el('rankRows').replaceChildren(
     ...pageItems.map((v) => {
       const button = node('button', 'rank-grid rank-row');
@@ -765,7 +775,7 @@ function renderRows() {
       reset.onclick = () => {
         if (term) {
           el('search').value = query = '';
-          renderRows();
+          if (pagedVideos()) loadArchive(); else renderRows();
           el('search').focus();
         } else {
           resetFilters();
@@ -776,7 +786,7 @@ function renderRows() {
     }
     el('rankRows').append(empty);
   }
-  el('backToRanks').hidden = matches.length < 2;
+  el('backToRanks').hidden = total < 2;
 }
 function subscriberLabel(stats) {
   if (stats.status === 'public' && Number.isFinite(stats.count)) return '구독자 ' + count(stats.count) + '명';
@@ -832,6 +842,30 @@ function detailSubscribers(c, v) {
     }
   };
 }
+let comparisonRequest;
+function showOtherRanks(c, v) {
+  comparisonRequest?.abort();
+  comparisonRequest = null;
+  const container = el('compare');
+  container.replaceChildren();
+  function show(matches) {
+    if (matches?.length) container.replaceChildren(node('span','compare-label','다른 국가의 원본 차트 순위'),
+      ...matches.map(other => node('span','compare-chip',countryName(other) + ' · ' + videoRankLabel(other,true))));
+  }
+  if (mode !== 'archive') return;
+  const base = baseCountry();
+  if (!c.pageInfo || base?.otherRanks?.[v.videoId]) return show(base?.otherRanks?.[v.videoId]);
+  if (!c.archiveDate || !v.videoId) return;
+  const request = comparisonRequest = new AbortController();
+  const params = new URLSearchParams({country:c.code,date:c.archiveDate,videoId:v.videoId});
+  fetch('/api/rankings/related?' + params,{signal:request.signal}).then(async response => {
+    if (!response.ok) return;
+    const {matches} = await response.json();
+    if (comparisonRequest !== request) return;
+    (c.otherRanks ??= {})[v.videoId] = matches;
+    show(matches);
+  }).catch(() => {}).finally(() => { if (comparisonRequest === request) comparisonRequest = null; });
+}
 function details(c, v, caseReason = '') {
   const d = el('detailDialog');
   el('detailRank').textContent = [countryName(c) + (mode === 'live' ? ' 실시간' : ' 수집 기록'),
@@ -878,15 +912,7 @@ function details(c, v, caseReason = '') {
       return group;
     }),
   );
-  const matches = mode === 'archive' && baseCountry()?.otherRanks?.[v.videoId];
-  const others = Array.isArray(matches) ? matches.map(other => countryName(other) + ' · ' + videoRankLabel(other, true)) : [];
-  const compare = el('compare');
-  compare.replaceChildren();
-  if (others.length)
-    compare.append(
-      node('span', 'compare-label', '다른 국가의 원본 차트 순위'),
-      ...others.map((x) => node('span', 'compare-chip', x)),
-    );
+  showOtherRanks(c,v);
   const a = el('detailLink');
   const videoId = v.videoId;
   a.hidden = !videoId;
@@ -960,15 +986,29 @@ function notice(text, retry) {
 }
 
 async function loadArchive() {
+  clearTimeout(searchTimer);
   archiveRequest?.abort();
   const request = new AbortController();
   archiveRequest = request;
   const code = active;
-  const search = new URLSearchParams({ country: code });
+  const paged = pagedVideos();
+  const search = paged ? filterParams() : new URLSearchParams();
+  search.set('country',code);
   if (archiveDay) search.set('date', archiveDay);
+  if (paged) {
+    const {page,pageSize} = videoPages.settings(archivePageScope());
+    search.set('page',page);
+    search.set('pageSize',pageSize);
+    if (query.trim()) search.set('q',query.trim());
+    if (page > 1 && baseCountry()?.pageInfo) {
+      search.set('edition',archiveCountry.pageInfo.edition);
+      if (archiveCountry.archiveDate) search.set('date',archiveCountry.archiveDate);
+    }
+    el('rankRows').setAttribute('aria-busy','true');
+  }
   const timeout = setTimeout(() => request.abort(), 95_000);
   try {
-    const response = await fetch('/api/rankings?' + search, { signal: request.signal, cache: 'no-cache' });
+    const response = await fetch((paged ? '/api/rankings/page?' : '/api/rankings?') + search, { signal: request.signal });
     const data = await response.json();
     if (archiveRequest !== request) return;
     if (Array.isArray(data.availableDates)) {
@@ -982,33 +1022,47 @@ async function loadArchive() {
     if (selected?.code !== code || !Array.isArray(selected.videos) || (archiveDay && selected.archiveDate !== archiveDay)) {
       throw new Error('rankings_unavailable');
     }
-    archiveCountry = { ...selected, otherRanks: data.otherRanks };
+    archiveCountry = paged ? selected : { ...selected, otherRanks: data.otherRanks };
     archiveCheckedAt = Date.now();
     if (mode === 'archive') {
       el('message').replaceChildren();
-      await applyFilters();
+      if (paged) {
+        syncFilters();
+        updateFormatCounts(selected.status === 'succeeded' ? selected.formatCounts : null);
+        el('analysisFilters').hidden = false;
+        renderChart(selected);
+      } else await applyFilters();
       if (archiveRequest === request) return baseCountry();
     }
   } catch (error) {
     if (mode === 'archive' && archiveRequest === request) {
+      if (paged && error.message === 'chart_changed' && search.has('edition')) {
+        videoPages.reset();
+        archiveCountry = null;
+        return loadArchive();
+      }
       if (!archiveDates.length && !['archive_not_found', 'invalid_date'].includes(error.message)) {
         updateCalendar('수집 날짜를 불러오지 못했습니다. 달력을 다시 열어 주세요.');
       }
       archiveCountry = null;
       cancelFilterRequest();
       clearChart();
-      el('analysisFilters').hidden = true;
+      el('analysisFilters').hidden = !(paged && hasAnalysisFilters());
       if (error.message === 'archive_not_found' || error.message === 'invalid_date') {
         el('summary').textContent = error.message === 'invalid_date' ? '날짜 형식을 확인해 주세요.' : '선택한 날짜의 수집 기록이 없습니다.';
         notice('달력에서 기록이 있는 날짜를 선택해 주세요.');
       } else {
         el('summary').textContent = countryName({ code }) + ' 수집 기록을 불러올 수 없습니다.';
-        notice(error.name === 'AbortError' ? '수집 기록 응답이 지연되고 있습니다.' : '저장된 차트에 연결하지 못했습니다.', loadArchive);
+        notice(error.name === 'AbortError' ? '수집 기록 응답이 지연되고 있습니다.' :
+          liveErrors[error.message] || '저장된 차트에 연결하지 못했습니다.', loadArchive);
       }
     }
   } finally {
     clearTimeout(timeout);
-    if (archiveRequest === request) archiveRequest = null;
+    if (archiveRequest === request) {
+      archiveRequest = null;
+      el('rankRows').removeAttribute('aria-busy');
+    }
   }
 }
 
@@ -1252,6 +1306,8 @@ async function loadLive(key) {
 }
 
 function showMode() {
+  clearTimeout(searchTimer);
+  el('rankRows').removeAttribute('aria-busy');
   updateFormatCounts(null);
   clearTimeout(liveTimer);
   topicRequest?.abort();
@@ -1457,10 +1513,14 @@ el('liveSetup').onsubmit = event => {
 document.addEventListener('visibilitychange', schedulePoll);
 el('search').oninput = (e) => {
   query = e.target.value;
-  renderRows();
+  if (!pagedVideos()) return renderRows();
+  archiveRequest?.abort();
+  archiveRequest = null;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadArchive,180);
 };
-el('jumpLast').onclick = () => {
-  videoPages.last();
+el('jumpLast').onclick = async () => {
+  await videoPages.last();
   el('rankRows').lastElementChild?.querySelector('.rank-row')?.focus();
 };
 el('backToRanks').onclick = () => videoPages.first();
@@ -1493,10 +1553,10 @@ for (const button of document.querySelectorAll('button[data-guide]')) {
       info.hidden = !base?.observedAt;
       if (!info.hidden) {
         info.textContent = countryName(base) + (mode === 'live' ? ' 실시간 조회' : ' 수집 기록') +
-          ' · ' + date(base.observedAt, true) + ' · 영상 ' + full.format(videos(base).length) + '편';
+          ' · ' + date(base.observedAt, true) + ' · 영상 ' + full.format(base.formatCounts?.all ?? videos(base).length) + '편';
         const coverage = base.chartCoverage;
         if (coverage) {
-          const extra = videos(base).filter(v=>v.chartOrigin?.type==='category').length;
+          const extra = base.pageInfo ? base.pageInfo.categoryOriginCount : videos(base).filter(v=>v.chartOrigin?.type==='category').length;
           info.textContent += '. 국가 차트 ' + coverage.pages + '페이지에서 ' + coverage.returned + '건을 받아 고유 영상 ' +
             coverage.distinctVideos + '편을 확인했습니다.' + (coverage.lastPageHasNext ? '' : ' 마지막 응답에 다음 페이지가 없었습니다.') +
             (extra ? ' 같은 국가의 분야 차트에서 ' + extra + '편을 추가했습니다.' : '');
@@ -1510,6 +1570,8 @@ for (const button of document.querySelectorAll('button[data-guide]')) {
 el('closeGuide').onclick = () => guide.close();
 guide.addEventListener('click', event => { if (event.target === guide) guide.close(); });
 el('detailDialog').addEventListener('close', () => {
+  comparisonRequest?.abort();
+  comparisonRequest = null;
   subscriberRequest?.abort();
   subscriberRequest = null;
 });

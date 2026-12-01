@@ -10,7 +10,8 @@ import { localChannelVideos } from '../worker/channel-topics.mjs';
 import { createArchiveFormatReader } from './archive-formats.mjs';
 import { createArchiveCountryScoper } from './channel-countries.mjs';
 import { topicById } from '../worker/youtube-topics.mjs';
-import { parseArchiveCountry } from './archive-snapshot.mjs';
+import { otherCountryRanks, parseArchiveCountry } from './archive-snapshot.mjs';
+import { createRankingPages, parseRankingPage } from './ranking-pages.mjs';
 import { createLiveHandler } from './live-route.mjs';
 import { createLiveTopicReader } from './live.mjs';
 import { getLiveKey } from './live-credentials.mjs';
@@ -33,6 +34,7 @@ function send(req, res, status, type, content, headers = {}) {
 export function createDashboard({ archive, hosted = false, localTopics, readArchiveBriefing = hosted,
   readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper() }) {
   const refreshInterval = 15 * 60_000;
+  const localPages = new WeakMap();
   const pendingTopicReads = new Map();
   const topicHistory = new Map();
   const discoveryCache = new Map();
@@ -41,7 +43,8 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     hosted,
     readAccount: accounts.session,
     readEdition: readArchiveBriefing
-      ? async ({ country, topic, date }, preview) => topicPreview(await loadArchiveTopic(country, topicById.get(topic), date, 'video', 'default', preview))
+      ? async ({ country, topic, date }, preview) => topicPreview(await loadArchiveTopic(country, topicById.get(topic),
+        date, 'video', 'default', {includeLocal:preview, singleTopic:hosted}))
       : undefined,
   });
   const handleLive = createLiveHandler({
@@ -66,10 +69,10 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     return record;
   }
 
-  function readTopicArchive(code, day) {
-    const key = code + '/' + (day ?? '');
+  function readTopicArchive(code, day, topic = null) {
+    const key = [code,day,topic].join('/');
     if (!pendingTopicReads.has(key)) {
-      pendingTopicReads.set(key, archive.topics(code,day).finally(() => pendingTopicReads.delete(key)));
+      pendingTopicReads.set(key, archive.topics(code,day,topic).finally(() => pendingTopicReads.delete(key)));
     }
     return pendingTopicReads.get(key);
   }
@@ -96,8 +99,9 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     return previousViewIndex(code,priorDay,charts);
   }
 
-  async function loadArchiveTopic(code, topic, day, format = null, order = 'default', includeLocal = true) {
-    const key = [includeLocal ? 'studio' : 'briefing', code, day].join('/');
+  async function loadArchiveTopic(code, topic, day, format = null, order = 'default', {includeLocal=true, singleTopic=false} = {}) {
+    const requestedTopic = singleTopic ? topic.id : null;
+    const key = [includeLocal ? 'studio' : 'briefing', code, day, requestedTopic].join('/');
     const cachedTopic = topicHistory.get(key);
     if (cachedTopic && Date.now() < cachedTopic.expires) return (await cachedTopic.value)(topic.id, format, order);
     const entry = { expires: Infinity };
@@ -106,7 +110,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         const days = includeLocal && localTopics ? await localTopics.dates(code) : [];
         const selectedDay = day || days[0];
         const local = days.includes(selectedDay) ? await localTopics.read(code,selectedDay) : null;
-        const data = await readTopicArchive(code, day).catch(error => {
+        const data = await readTopicArchive(code, day, requestedTopic).catch(error => {
           if (!local) throw error;
           return {code, availableDates:[], topics:{}};
         });
@@ -119,7 +123,8 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
             archiveKind:'local', validUntil:local.validUntil,availableDates:data.availableDates},local.channelPages?.[code+'/'+chart.topic]));
           return createTopicMarket(await scopeArchivedCharts(charts),previousViews);
         }
-        const complete = catalog.videoTopics.every(({ id }) => data.topics?.[id]?.status === 'succeeded');
+        const complete = singleTopic ? data.topics?.[requestedTopic]?.status === 'succeeded' :
+          catalog.videoTopics.every(({id}) => data.topics?.[id]?.status === 'succeeded');
         let regional;
         if (data.archiveDate) {
           try { regional = await archiveWithFormats(data.archiveDate, code, true); }
@@ -176,6 +181,35 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         return send(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ archiveDate, availableDates }),
           { 'Cache-Control': 'private, no-cache' });
       }
+      if (pathname === '/api/rankings/page') {
+        const params = url.searchParams, code = parseArchiveCountry(params), day = parseArchiveDate(params);
+        if (!code) throw Object.assign(new Error(),{code:'invalid_country'});
+        const options = parseRankingPage(params);
+        let result;
+        if (archive.rankingPage) result = await archive.rankingPage(day,code,options,readFormats,scopeArchivedCharts);
+        else {
+          const record = await archiveWithFormats(day,code);
+          const source = record.sources.get(code) ?? {...catalog.countries.find(market=>market.code===code),
+            archiveDate:record.archiveDate,status:'missing',observedAt:null,videos:[]};
+          if (!localPages.has(source)) localPages.set(source,createRankingPages(source));
+          result = {archiveDate:record.archiveDate,availableDates:record.availableDates,
+            country:await localPages.get(source)(options)};
+        }
+        const headers = {'Cache-Control':'private, no-cache'};
+        const ttl = Math.min(60,Math.floor((Date.parse(result.validUntil) - Date.now())/1000));
+        if (hosted && ttl > 0 && !options.term && !options.filters.subscribers && !options.filters.withSubscribers)
+          headers['Vercel-CDN-Cache-Control'] = 'public, s-maxage=' + ttl;
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(result),headers);
+      }
+      if (pathname === '/api/rankings/related') {
+        const params = url.searchParams, code = parseArchiveCountry(params), day = parseArchiveDate(params);
+        const id = params.get('videoId');
+        if (!code || !day || params.getAll('videoId').length !== 1 || !/^[\w-]{11}$/.test(id ?? ''))
+          throw Object.assign(new Error(),{code:'invalid_page'});
+        const matches = archive.relatedRanks ? await archive.relatedRanks(day,code,id) :
+          otherCountryRanks({code,videos:[{videoId:id}]},(await archive.rankings(day)).sources)[id] ?? [];
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify({matches}),{'Cache-Control':'private, no-cache'});
+      }
       if (pathname === '/api/rankings') {
         res.setHeader('Cache-Control', 'private, no-cache');
         const code = parseArchiveCountry(url.searchParams);
@@ -196,8 +230,11 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         : await readFile(file);
       return send(req, res, 200, type, content, { 'Cache-Control': 'no-cache' });
     } catch (error) {
-      if (['rankings_unavailable', 'rankings_expired', 'archive_not_found', 'invalid_date', 'invalid_country'].includes(error.code)) {
-        const status = error.code === 'archive_not_found' ? 404 : ['invalid_date', 'invalid_country'].includes(error.code) ? 400 : 503;
+      const errors = {rankings_unavailable:503,rankings_expired:503,archive_not_found:404,invalid_date:400,
+        invalid_country:400,invalid_page:400,invalid_filters:400,chart_changed:409,missing_credentials:503,
+        invalid_credentials:422,source_quota:429,source_timeout:504,source_forbidden:403};
+      if (Object.hasOwn(errors,error.code)) {
+        const status = errors[error.code];
         return send(req, res, status, 'application/json; charset=utf-8',
           JSON.stringify({ ...catalog, availableDates: error.availableDates, error: error.code }), { 'Cache-Control': 'no-store' });
       }

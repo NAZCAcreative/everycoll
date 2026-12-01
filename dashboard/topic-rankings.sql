@@ -7,9 +7,11 @@ with eligible as (
     select scheduled_for, archive_day from eligible where status='succeeded'
       and ($1::date is null or archive_day=$1::date)
     order by archive_day desc, scheduled_for desc limit 1
-), runs as (
+), slot_runs as (
     select r.* from eligible r join batch using(scheduled_for)
     where r.status <> 'succeeded' or r.archive_day=(select archive_day from batch)
+), runs as (
+    select * from slot_runs where $5::text is null or scope_key=$5::text
 ), chosen as (select * from runs where scope_key=$3::text), counts as (
     select r.scope_key, count(i.item_key) as n,
       case when r.parameters->>'categoryEvidenceVersion' is distinct from '2'
@@ -107,7 +109,7 @@ with eligible as (
 select (jsonb_build_object('code',$2::text,'topic',$3::text,'videoTarget',100,
     'archiveDate',(select archive_day from batch),'scheduledFor',(select scheduled_for from batch),
     'availableDates',array(select distinct archive_day from eligible where status='succeeded' order by archive_day desc),
-    'validUntil',(select min(expires_at) from runs where status='succeeded'))
+    'validUntil',(select min(expires_at) from slot_runs where status='succeeded'))
   || case when $3::text='all' then jsonb_build_object('topics',coalesce((select jsonb_object_agg(scope_key,chart) from market),'{}'::jsonb))
   else jsonb_build_object('observedAt',(select observed_at from chosen),
     'counts',coalesce((select jsonb_object_agg(scope_key,n) from counts),'{}'::jsonb),
