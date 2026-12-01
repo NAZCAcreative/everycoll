@@ -1,4 +1,4 @@
-import { readDailyReview, readRankingBatch, readRankingIndex, readTopicBatch } from './archive-query.mjs';
+import { readDailyReview, readOverlappingMarkets, readRankingBatch, readRankingCountry, readRankingIndex, readTopicBatch } from './archive-query.mjs';
 import { prepareArchiveSnapshot } from './archive-snapshot.mjs';
 import { dashboardDatabase } from './postgres.mjs';
 
@@ -30,25 +30,53 @@ async function queryArchive(sql, values) {
     const db = dashboardDatabase(process.env.EVERYCOLL_DASHBOARD_DATABASE_URL);
     return (await db.query(sql, values)).rows[0];
   } catch (error) {
+    const reason = /^[A-Z0-9_]+$/.test(error.code ?? '') ? error.code :
+      /time.?out/i.test(error.message) ? 'timeout' : 'connection_or_query';
+    console.error('Dashboard database read failed', reason);
     throw Object.assign(new Error('Archive database unavailable', {cause:error}), {code:'rankings_unavailable'});
   }
 }
 
 export function createHostedArchive(query = queryArchive, now = Date.now) {
   const indexes = cachedReads(8, 30_000, now);
-  const snapshots = cachedReads(2, 120_000, now);
+  const markets = cachedReads(20, 120_000, now);
+  const snapshots = cachedReads(8, 120_000, now);
   const index = day => indexes(day ?? '', () => readRankingIndex(query, day, true));
 
-  async function rankings(day) {
+  async function batchFor(day) {
     const batch = await index(day);
     if (day && !batch.archiveDate) throw Object.assign(new Error('Missing archive'), {
       code: 'archive_not_found', availableDates: batch.availableDates,
     });
-    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, ...batch.availableDates].join('/');
-    return snapshots(key, async () => prepareArchiveSnapshot(await readRankingBatch(query, batch, true)));
+    return batch;
+  }
+  function countryFrom(batch, market) {
+    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, market.code].join('/');
+    return markets(key, () => readRankingCountry(query, batch, market, true));
+  }
+  async function rankings(day, code) {
+    const batch = await batchFor(day);
+    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, code, ...batch.availableDates].join('/');
+    const read = countries => readRankingBatch(query, {...batch,countries}, true, undefined, market => countryFrom(batch, market));
+    return snapshots(key, async () => {
+      if (!code) return prepareArchiveSnapshot(await read(batch.countries));
+      const selected = await read(batch.countries.filter(market => market.code === code));
+      const matches = await readOverlappingMarkets(query, batch, selected.countries[0]);
+      if (matches.length) {
+        const others = await read(batch.countries.filter(market => matches.includes(market.code)));
+        selected.countries.push(...others.countries);
+      }
+      return prepareArchiveSnapshot(selected);
+    });
+  }
+  async function regional(day, code) {
+    const batch = await batchFor(day);
+    const country = await countryFrom(batch, batch.countries.find(market => market.code === code));
+    // Topic evidence uses only the national base chart from the same slot.
+    return prepareArchiveSnapshot({...batch, countries:[country]});
   }
   return {
-    index, rankings,
+    index, rankings, regional,
     topics: (country, day) => readTopicBatch(query, country, day, true),
     review: day => readDailyReview(query, day),
     discovery: async day => (await query('select everycoll.discovery_dashboard($1::date) as report', [day])).report,

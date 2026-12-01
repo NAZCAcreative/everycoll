@@ -14,7 +14,7 @@ export function dashboardDatabase(url) {
       ssl = {ca:[...rootCertificates, ca], rejectUnauthorized:true};
     }
     pools.set(url, new pg.Pool({
-      connectionString: connection.href, ssl, max: 4, connectionTimeoutMillis: 6000, idleTimeoutMillis: 10000,
+      connectionString: connection.href, ssl, max: 4, connectionTimeoutMillis: 30000, idleTimeoutMillis: 30000,
       query_timeout: 45000, application_name: 'everycoll-dashboard',
     }));
   }

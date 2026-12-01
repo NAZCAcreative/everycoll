@@ -60,8 +60,8 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     }, previousViews),
   });
 
-  async function archiveWithFormats(day, code) {
-    const record = await archive.rankings(day);
+  async function archiveWithFormats(day, code, regional = false) {
+    const record = regional && archive.regional ? await archive.regional(day, code) : await archive.rankings(day, code);
     await record.includeFormats(code, readFormats, scopeArchivedCharts);
     return record;
   }
@@ -82,7 +82,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     const priorDay = previousDay(day);
     const [local, topics, national] = await Promise.all([
       localTopics?.read(code,priorDay), readTopicArchive(code,priorDay).catch(() => null),
-      archive.rankings(priorDay).catch(() => null),
+      (archive.regional ? archive.regional(priorDay, code) : archive.rankings(priorDay)).catch(() => null),
     ]);
     const charts = [...(local?.charts ?? []), national?.regionalSources.get(code)];
     if (topics?.archiveDate === priorDay) for (const [id,run] of Object.entries(topics.topics)) {
@@ -122,7 +122,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         const complete = catalog.videoTopics.every(({ id }) => data.topics?.[id]?.status === 'succeeded');
         let regional;
         if (data.archiveDate) {
-          try { regional = await archiveWithFormats(data.archiveDate, code); }
+          try { regional = await archiveWithFormats(data.archiveDate, code, true); }
           catch { /* Official observations remain usable when the national archive is unavailable. */ }
         }
         const market = await archiveTopicMarket(data, regional, readFormats, previousViews, scopeArchivedCharts);

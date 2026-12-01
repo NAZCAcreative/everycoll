@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
-const [rankingSql, pageSql, marketSql, channelSql, reviewSql] = await Promise.all([
-  'rankings.sql', 'kr-chart-page.sql', 'topic-rankings.sql', 'topic-channel-pages.sql', 'daily-review.sql',
+const [rankingSql, pageSql, marketSql, channelSql, reviewSql, overlapSql] = await Promise.all([
+  'rankings.sql', 'kr-chart-page.sql', 'topic-rankings.sql', 'topic-channel-pages.sql', 'daily-review.sql', 'rank-overlaps.sql',
 ].map(name => readFile(new URL(name, import.meta.url), 'utf8')));
 
 async function parallel(input, read) {
@@ -52,18 +52,23 @@ export async function readRankingIndex(query, day, publicOnly) {
   return index;
 }
 
-export async function readRankingBatch(query, index, publicOnly, scopeCountries) {
+export async function readRankingCountry(query, index, market, publicOnly) {
+  if (market.status !== 'succeeded') return market;
+  const {snapshot} = await query(rankingSql,[index.archiveDate,market.code,index.scheduledFor,index.scopeKey,publicOnly]);
+  const data = JSON.parse(snapshot), country = data.countries[0];
+  if (data.scheduledFor !== index.scheduledFor || data.archiveDate !== index.archiveDate ||
+      country?.code !== market.code || country.status !== 'succeeded') throw new Error('archive_batch_changed');
+  return country;
+}
+
+export async function readRankingBatch(query, index, publicOnly, scopeCountries,
+  readCountry = market => readRankingCountry(query, index, market, publicOnly)) {
   // The calendar may share its pinned index with multiple requests.
   index = { ...index };
-  const snapshot = async values => JSON.parse((await query(rankingSql,values)).snapshot);
   if (index.archiveDate) {
     index.countries = await parallel(index.countries, async market => {
-      if (market.status !== 'succeeded') return market;
-      const data = await snapshot([index.archiveDate,market.code,index.scheduledFor,index.scopeKey,publicOnly]);
-      const country = data.countries[0];
-      if (data.scheduledFor !== index.scheduledFor || data.archiveDate !== index.archiveDate ||
-          country?.code !== market.code || country.status !== 'succeeded') throw new Error('archive_batch_changed');
-      return country;
+      const country = await readCountry(market);
+      return country.expandedChart ? { ...country, expandedChart:{...country.expandedChart} } : country;
     });
     // A dated read resolves only the requested market when it is served. Keep
     // unverified source rows on disk during an outage so a later lookup can retry.
@@ -73,7 +78,7 @@ export async function readRankingBatch(query, index, publicOnly, scopeCountries)
     }
     for (const {expandedChart: edition} of index.countries) {
       if (!edition) continue;
-      const pageSize = 750, offsets = [];
+      const pageSize = publicOnly ? 2000 : 750, offsets = [];
       for (let i=0; i<edition.count; i+=pageSize) offsets.push(i);
       // Pin the exact membership before paging. A later profile verification
       // can admit an existing raw candidate even without appending a position.
@@ -91,4 +96,12 @@ export async function readRankingBatch(query, index, publicOnly, scopeCountries)
 
 export async function readDailyReview(query, day) {
   return JSON.parse((await query(reviewSql, [day])).snapshot);
+}
+
+export async function readOverlappingMarkets(query, batch, country) {
+  // Consider both sources because a late expansion can fall on another Seoul day.
+  const ids = new Set([...country.videos, ...(country.expandedChart?.videos ?? [])].map(v => v.videoId).filter(Boolean));
+  if (!ids.size) return [];
+  const result = await query(overlapSql, [batch.scheduledFor, batch.scopeKey, batch.archiveDate, country.code, [...ids]]);
+  return result.codes;
 }

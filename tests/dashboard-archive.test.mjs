@@ -200,6 +200,20 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     const publicBatch = await hosted.rankings(nextDay);
     assert.equal(publicBatch.sources.get('KR').status, 'missing');
     assert.deepEqual(publicBatch.sources.get('US').videos.map(v=>v.rank), [1001,1000]);
+    assert.equal(JSON.parse((await hosted.rankings(nextDay,'US')).response('US').content).country.videos.length, 2);
+    const shared = us.videos[0];
+    const thRun = (await db.query(`insert into everycoll.collection_runs
+      (dataset,platform,source,api_version,access_scope,scope_key,country_code,reporting_window,scheduled_for,observed_at,status,expires_at,dashboard_allowed)
+      values ('live','youtube','most_popular','v3','public','chart:categories1000','TH','snapshot',$1,$2,'succeeded',now()+interval '1 day',true)
+      returning id`,[slot,afterMidnight])).rows[0].id;
+    await db.query(`insert into everycoll.items(run_id,item_key,kind,external_id,author_external_id,title,position,position_basis,attributes)
+      values ($1,'video:shared','video',$2,$3,'Shared',1,'response_order','{"channelCountry":"TH"}')`,[thRun,shared.videoId,shared.channelId]);
+    const updated = createHostedArchive(readRow);
+    const scoped = JSON.parse((await updated.rankings(nextDay,'US')).response('US').content);
+    const all = JSON.parse((await updated.rankings(nextDay)).response('US').content);
+    assert.deepEqual(scoped.otherRanks, all.otherRanks);
+    assert.equal(scoped.otherRanks[shared.videoId][0].code, 'TH');
+    assert.equal((await updated.regional(nextDay,'US')).regionalSources.get('US').videos.length, 0);
     assert.equal(parseArchiveDate(new URLSearchParams('date=2028-02-29')), '2028-02-29');
     for (const input of ['date=2026-02-29', 'date=2026-11-29&date=2026-11-28', 'date=']) {
       assert.throws(() => parseArchiveDate(new URLSearchParams(input)), { code: 'invalid_date' });
