@@ -16,11 +16,6 @@ echo 'DIGEST  worker.tgz' | sha256sum -c -
 tar -xzf worker.tgz
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n -- "$@"; fi; }
 as_root sh deploy/hostinger/install-vps.sh --youtube-1000
-as_root systemctl enable --now everycoll-collect.timer everycoll-kr-chart.timer everycoll-us-chart.timer
-for timer in everycoll-kr-chart.timer everycoll-us-chart.timer; do
-    as_root systemctl is-enabled "$timer"
-    as_root systemctl is-active "$timer"
-done
 start_status=0
 as_root systemctl start everycoll-kr-chart.service everycoll-us-chart.service || start_status=$?
 as_root systemctl show everycoll-kr-chart.service everycoll-us-chart.service -p Id -p Result -p ExecMainStatus

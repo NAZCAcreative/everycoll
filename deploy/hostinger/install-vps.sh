@@ -58,4 +58,12 @@ next="$root/.next-$(basename "$release")"
 ln -s "$release" "$next"
 mv -Tf "$next" "$root/current"
 systemctl daemon-reload
-echo "Installed $release. Configure /etc/everycoll/collector.env and follow docs/hostinger.md for the first run."
+set -- everycoll-collect.timer everycoll-discovery.timer everycoll-kr-chart.timer everycoll-us-chart.timer
+systemctl enable --now "$@"
+for timer in "$@"; do
+    if ! systemctl is-enabled --quiet "$timer" || ! systemctl is-active --quiet "$timer"; then
+        echo "Timer activation failed: $timer" >&2
+        exit 1
+    fi
+done
+echo "Installed $release. All four timers are enabled and active."

@@ -77,7 +77,7 @@ export function configuration(env, { includeCategoryCharts = true, includeTopicC
         ['THREADS_USER_TOKEN'], { media_id: id }, false, 'owner');
     }
   }
-  const displaySources = list(env.EVERYCOLL_DISPLAY_SOURCES);
+  const displaySources = list(env.EVERYCOLL_DISPLAY_SOURCES ?? 'most_popular');
   if (platforms.includes('youtube') && includeTopicCharts && youtubeLimit === 1000) {
     for (const country of countries) for (const topic of videoTopics) jobs.push(topicJob(country, topic));
   }

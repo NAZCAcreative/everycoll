@@ -82,7 +82,7 @@ Vercel에서 GitHub 저장소 루트를 연결하고 운영 브랜치를 `main`�
 2. Vercel 프로젝트의 Production 환경 변수 `EVERYCOLL_DASHBOARD_DATABASE_URL`에 해당 역할의 TLS PostgreSQL 풀러 연결 문자열을 등록한다. Supabase 인증 기관이 필요하면 `EVERYCOLL_DATABASE_CA`에 프로젝트에서 받은 루트 인증서의 PEM 본문을 넣는다. 이 역할은 공개 승인을 받은 차트와 수집 집계를 조회하고 계정·구독용 함수를 호출한다. 기존 비공개 저장소 계정을 사용할 때는 `EVERYCOLL_BRIEFING_DATABASE_URL`과 `EVERYCOLL_ACCOUNT_DATABASE_URL`을 각각 지정할 수 있다.
 3. 실시간 YouTube 조회를 운영할 경우 Vercel의 서버 환경 변수 `YOUTUBE_API_KEY`를 등록한다. 환경 변수 변경은 다음 배포부터 적용된다.
 
-수집일 달력에는 `dashboard_allowed=true`인 미만료 국가 차트의 한국 날짜가 표시된다. Hostinger의 `EVERYCOLL_DISPLAY_SOURCES`에 `most_popular`를 지정하면 이후 국가·분야 수집 회차가 공개 대상으로 저장된다. 이미 수집한 회차는 저장된 공개 설정을 따른다.
+수집일 달력에는 `dashboard_allowed=true`인 미만료 국가 차트의 한국 날짜가 표시된다. 수집기의 `EVERYCOLL_DISPLAY_SOURCES` 기본값은 `most_popular`이며 새로 수집한 YouTube 국가·분야 차트는 웹에 공개된다. 기존 Hostinger 설정에 빈 값이 있으면 공개할 소스 목록에 `most_popular`를 추가한다. 이미 수집한 회차는 저장된 공개 설정을 따른다.
 
 ## 수집기 실행과 Hostinger 예약
 

@@ -19,8 +19,6 @@ test -f /opt/everycoll/current/dashboard/keyword-score.mjs
 grep -Fx 'EVERYCOLL_YOUTUBE_LIMIT=1000' /etc/everycoll/collector.env
 cd /opt/everycoll/current
 /opt/everycoll-node/bin/node --env-file=/etc/everycoll/collector.env --input-type=module -e 'import {configuration} from "./worker/config.mjs"; import {topicKeywordLimit} from "./worker/youtube-topics.mjs"; const jobs=configuration(process.env).jobs; const countries=jobs.filter(j=>j.source==="most_popular").length; const lists=jobs.filter(j=>j.source==="category_top" && j.limit===20).length; const local=jobs.filter(j=>j.params.localChannelSearch); const searches=local.length+local.filter(j=>j.key==="travel").length; if (countries!==10 || lists!==countries*20 || searches!==45 || topicKeywordLimit!==100) process.exit(1); console.log("category_lists="+lists+" regular_searches="+searches+" keywords_per_category="+topicKeywordLimit);'
-systemctl enable --now everycoll-collect.timer
-systemctl enable --now everycoll-discovery.timer
 systemctl start everycoll-discovery.service
 systemctl is-active everycoll-discovery.timer
 systemctl show everycoll-discovery.service -p Result

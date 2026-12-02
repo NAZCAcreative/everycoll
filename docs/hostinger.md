@@ -60,7 +60,7 @@ cd ~/everycoll-upload
 sudo sh deploy/hostinger/install-vps.sh
 ```
 
-설치기는 운영 의존성을 새 릴리스 폴더에 설치하고 `/opt/everycoll/current`를 전환한다. 서비스 계정은 `everycoll`, 설정 파일은 `/etc/everycoll/collector.env`다. 의존성 설치나 실행 계획 검증이 실패하면 기존 릴리스가 계속 선택된다. 첫 예약 활성화는 4절에서 한다.
+설치기는 운영 의존성을 새 릴리스 폴더에 설치하고 `/opt/everycoll/current`를 전환한 뒤 일반 수집·탐색·한국 차트·미국 차트 타이머를 모두 활성화한다. 네 타이머는 VPS를 재부팅해도 자동으로 시작한다. 서비스 계정은 `everycoll`, 설정 파일은 `/etc/everycoll/collector.env`다. 새 서버는 2절의 DB와 YouTube API 키를 준비하고, 설치 후 3절에서 설정 파일을 채워 첫 예약 전에 연결을 점검한다. 의존성 설치나 실행 계획 검증이 실패하면 기존 릴리스가 계속 선택된다.
 
 국가별 일반 차트 최대 1,000편과 검증 기준을 충족한 분야별 일반 영상 최대 20편 수집을 배포할 때는 프로젝트 폴더의 Windows PowerShell에서 아래 명령을 실행한다. SSH 로그인 후 릴리스 해시와 국가별 분야 작업 수를 검증하고, 정기 타이머를 활성화한 뒤 첫 회차를 실행한다. 이미 성공한 국가·분야·예약 시각의 자료는 다시 쓰지 않는다.
 
@@ -143,7 +143,7 @@ VPS에서 `sudoedit /etc/everycoll/collector.env`를 연다. `EVERYCOLL_DATABASE
 
 기본 국가는 `KR,TH,VN,US,PH,JP,LK,RU,IN,ID`다. `EVERYCOLL_YOUTUBE_LIMIT=1000`이면 국가 전체 차트를 읽은 뒤 같은 지역에서 제공하는 카테고리별 인기 차트를 순회해 고유 영상 최대 1,000편을 `chart:categories1000` 범위에 저장한다. 이전 국가 차트 전용 회차도 달력에서 조회할 수 있다. 성공 로그의 `collected_videos`는 전체 고유 영상 수, `category_videos`는 분야 차트에서 추가한 편수다. 다른 플랫폼의 목록 크기는 `EVERYCOLL_LIMIT`로 설정하며 기본값은 10이다.
 
-기본 보관 기간은 7일이다. 출처별 허용 범위를 확인해 조정한다. 공개 YouTube 관측의 보관 기간에는 최대 30일이 적용된다. `EVERYCOLL_DISPLAY_SOURCES`가 비어 있으면 수집 데이터는 내부용이다. 공개 가능한 차트 소스를 검토한 뒤 해당 이름을 지정한다. 예를 들어 `most_popular`는 YouTube 차트다.
+기본 보관 기간은 7일이다. 출처별 허용 범위를 확인해 조정한다. 공개 YouTube 관측의 보관 기간에는 최대 30일이 적용된다. 수집기의 공개 소스 기본값은 `EVERYCOLL_DISPLAY_SOURCES=most_popular`이며 YouTube 국가·분야 차트에 적용된다. 기존 VPS에서 이 설정이 빈 값이면 `/etc/everycoll/collector.env`의 목록에 `most_popular`를 추가한다. 타이머가 다음 수집부터 이 값을 읽는다. 모든 차트를 내부용으로 수집하려면 `EVERYCOLL_DISPLAY_SOURCES=`로 명시한다.
 
 ```sh
 sudo -u everycoll /usr/bin/env PATH=/opt/everycoll-node/bin:/usr/local/bin:/usr/bin:/bin node --env-file=/etc/everycoll/collector.env /opt/everycoll/current/worker/cli.mjs plan
@@ -152,15 +152,38 @@ sudo -u everycoll /usr/bin/env PATH=/opt/everycoll-node/bin:/usr/local/bin:/usr/
 
 `plan`은 API 호출 없이 대상 국가·소스·누락된 변수 이름을 보여준다. `check`는 실제 DB 연결·쓰기 권한과 필수 변수 설정을 점검한다. SNS 토큰의 유효성과 해당 앱의 승인 범위는 첫 `run`에서 확인한다.
 
-## 4. VPS에서 첫 수집과 예약 활성화
+## 4. VPS에서 예약 확인과 복구
 
-아래 첫 명령은 **실제 API를 조회해 실수집 데이터로 저장한다**. API 사용량이 발생할 수 있다. 수동 실행도 가장 최근에 지난 예정 시각에 귀속되며, 실제 관측 시각을 따로 기록한다. 최초 실행을 정확히 오전 9시에 맞추려면 사전 점검 후 타이머만 활성화한다. `Persistent=true`는 서버가 꺼져 있던 동안 놓친 일정이 있으면 기동 후 최근 회차를 실행한다. [systemd 타이머](https://www.freedesktop.org/software/systemd/man/255/systemd.timer.html)
+설치가 끝나면 아래 명령으로 타이머 네 개의 상태를 확인한다. 각 타이머가 `enabled`이고 `active`이며 `NEXT`에 다음 실행 시각이 있어야 한다. `Persistent=true`인 타이머는 서버가 꺼져 있던 동안 놓친 일정이 있으면 기동 후 최근 회차를 실행한다. [systemd 타이머](https://www.freedesktop.org/software/systemd/man/255/systemd.timer.html)
+
+```sh
+for timer in everycoll-collect.timer everycoll-discovery.timer everycoll-kr-chart.timer everycoll-us-chart.timer; do
+    printf '\n%s\n' "$timer"
+    systemctl is-enabled "$timer"
+    systemctl is-active "$timer"
+done
+TZ=Asia/Seoul systemctl list-timers --all --no-pager 'everycoll-*.timer'
+```
+
+기존 설치에서 타이머가 `disabled` 또는 `inactive`이면 아래 명령으로 복구하고 위 상태를 다시 확인한다. 유닛을 찾을 수 없다고 나오면 1절의 최신 배포 파일로 설치기를 다시 실행한다.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now everycoll-collect.timer everycoll-discovery.timer everycoll-kr-chart.timer everycoll-us-chart.timer
+```
+
+실제 수집 성공 여부는 서비스별로 확인한다. `ExecMainExitTimestamp`가 최근 예정 시각 이후이고 `Result=success`, `ExecMainStatus=0`이면 해당 프로세스가 정상 종료된 것이다. 첫 예약 전에는 종료 시각이 비어 있을 수 있다. 서비스는 한 번 실행한 뒤 종료하므로 다음 회차를 기다리는 동안 `inactive`로 표시된다.
+
+```sh
+TZ=Asia/Seoul systemctl show everycoll-collect.service everycoll-discovery.service everycoll-kr-chart.service everycoll-us-chart.service \
+    -p Id -p Result -p ExecMainStatus -p ExecMainExitTimestamp --no-pager
+```
+
+일반 수집을 지금 확인하려면 아래 명령을 실행한다. **실제 API를 조회하고 수집 결과를 저장한다.** 수동 실행도 가장 최근에 지난 예정 시각에 귀속되며, 실제 관측 시각을 따로 기록한다. 다른 서비스의 로그는 `-u` 뒤에 해당 서비스 이름을 지정해 확인한다.
 
 ```sh
 sudo systemctl start everycoll-collect.service
 sudo journalctl -u everycoll-collect.service -n 40 --no-pager
-sudo systemctl enable --now everycoll-collect.timer
-systemctl list-timers --all everycoll-collect.timer
 ```
 
 정상 로그에는 소스별 `succeeded`, 실제 관측 시간과 항목 수, 마지막에 `finished`가 나온다. 이미 성공한 회차를 다시 실행하면 `skipped_existing`으로 표시한다. 일시적인 HTTP 오류는 같은 실행에서 제한적으로 재시도한다. 일부 소스가 끝내 실패하면 나머지 소스를 마친 뒤 실패 코드로 종료한다. VPS 서비스는 5분 뒤 다시 시도하며 한 시간에 최대 3번 시작한다.

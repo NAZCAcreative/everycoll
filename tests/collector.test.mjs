@@ -11,9 +11,14 @@ import { topicById, topicJob } from '../worker/youtube-topics.mjs';
 
 const env = { EVERYCOLL_COUNTRIES: 'KR,US', X_BEARER_TOKEN: 'sample', TIKTOK_ACCESS_TOKEN: 'sample', TIKTOK_ADVERTISER_ID: 'sample',
   YOUTUBE_API_KEY: 'sample', THREADS_APP_TOKEN: 'sample', THREADS_USER_TOKEN: 'sample',
-  THREADS_KEYWORDS: 'everycoll-demo', THREADS_OWN_POST_IDS: '18900000000000001',
-  EVERYCOLL_DISPLAY_SOURCES: 'most_popular' };
+  THREADS_KEYWORDS: 'everycoll-demo', THREADS_OWN_POST_IDS: '18900000000000001' };
 const sql = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
+
+test('chart publication defaults to YouTube and respects an explicit source list', () => {
+  assert.deepEqual(configuration({}).displaySources, ['most_popular']);
+  assert.deepEqual(configuration({ EVERYCOLL_DISPLAY_SOURCES: '' }).displaySources, []);
+  assert.deepEqual(configuration({ EVERYCOLL_DISPLAY_SOURCES: 'trending_topics' }).displaySources, ['trending_topics']);
+});
 
 test('the production worker role saves and retries a hundred evidenced keywords per category after a policy upgrade', async () => {
   const db = new PGlite();
