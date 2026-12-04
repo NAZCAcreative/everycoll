@@ -66,11 +66,12 @@ test('failures are sanitized and retryable, including malformed pages; invalid I
   let step = 0;
   const read = createChannelStatsReader({ readKey, transport: async () => {
     step++;
-    if (step === 1) throw new Error('private upstream details');
-    if (step === 2) return Response.json({ error: { errors: [{ reason: 'quotaExceeded' }] } }, { status: 403 });
-    if (step === 3) return Response.json({ items: [{ id: id(1), statistics: { subscriberCount: '' } }] });
-    if (step === 4) return Response.json({ items: [publicItems([id(1)])[0]], nextPageToken: 'next' });
-    if (step === 5) return Response.json({});
+    // A network fault is attempted three times before it is reported.
+    if (step <= 3) throw new Error('private upstream details');
+    if (step === 4) return Response.json({ error: { errors: [{ reason: 'quotaExceeded' }] } }, { status: 403 });
+    if (step === 5) return Response.json({ items: [{ id: id(1), statistics: { subscriberCount: '' } }] });
+    if (step === 6) return Response.json({ items: [publicItems([id(1)])[0]], nextPageToken: 'next' });
+    if (step === 7) return Response.json({});
     return Response.json({ items: publicItems([id(1), id(2)]) });
   } });
   for (const code of ['source_network', 'source_quota', 'source_response_shape', 'source_response_shape']) {

@@ -27,9 +27,12 @@ export async function requestJson(url, headers, { transport = fetch, sleep = del
       response = await transport(url, {
         headers, redirect: 'error', signal: AbortSignal.timeout(15000),
       });
-      if ([403,429].includes(response.status) && url instanceof URL && url.origin === 'https://www.googleapis.com' && url.pathname === '/youtube/v3/search') {
-        const error = (await response.json().catch(() => null))?.error;
-        if (response.status === 429 || error?.errors?.some(item => ['quotaExceeded','dailyLimitExceeded','rateLimitExceeded'].includes(item.reason))) {
+      // Every YouTube Data endpoint draws on the same daily quota. Only a search
+      // 429 is final at once; other endpoints may still retry a brief rate limit.
+      if ([403,429].includes(response.status) && url instanceof URL && url.origin === 'https://www.googleapis.com' && url.pathname.startsWith('/youtube/v3/')) {
+        const search = url.pathname === '/youtube/v3/search';
+        const error = response.status === 403 || search ? (await response.json().catch(() => null))?.error : null;
+        if ((search && response.status === 429) || error?.errors?.some(item => ['quotaExceeded','dailyLimitExceeded','rateLimitExceeded'].includes(item.reason))) {
           throw new SourceError('source_quota');
         }
       }
@@ -85,7 +88,9 @@ export function storedPayload(value) {
       .filter(([key]) => !secretField.test(key) && key !== 'paging')
       .map(([key, child]) => [key, storedPayload(child)]));
   }
-  if (typeof value === 'string' && /^https?:\/\//i.test(value)) {
+  // Only a bare URL can be a signed link. A title or description that merely
+  // starts with one is prose and must survive, or its whole chart is rejected.
+  if (typeof value === 'string' && /^https?:\/\/\S+$/i.test(value)) {
     try {
       const url = new URL(value);
       if (url.username || url.password || [...url.searchParams.keys()].some(key =>

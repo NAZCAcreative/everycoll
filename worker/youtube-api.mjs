@@ -15,7 +15,27 @@ function errorCode(status, error) {
   return 'source_http_' + status;
 }
 
-export async function readYouTubePage(url, headers, transport, signal) {
+const transient = new Set(['source_network', 'source_http_500', 'source_http_502', 'source_http_503', 'source_http_504']);
+const pause = (ms, signal) => new Promise(resolve => {
+  const timer = setTimeout(done, ms);
+  function done() { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); }
+  signal?.addEventListener('abort', done, { once: true });
+});
+
+// One brief server fault must not fail a whole chart or a long resumable run.
+// Quota, credential and shape errors are final and are never repeated.
+export async function readYouTubePage(url, headers, transport, signal, { sleep = pause } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readYouTubePageOnce(url, headers, transport, signal);
+    } catch (error) {
+      if (attempt === 2 || !transient.has(error.code) || signal?.aborted) throw error;
+      await sleep(400 * 3 ** attempt, signal);
+    }
+  }
+}
+
+async function readYouTubePageOnce(url, headers, transport, signal) {
   let response;
   try {
     response = await transport(url, { headers, redirect: 'error', signal });

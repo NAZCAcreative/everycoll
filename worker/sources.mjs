@@ -100,10 +100,15 @@ export async function fetchSnapshot(job, env, request = requestJson, batch = top
       const filter = data.data?.filter_info;
       if ((filter?.country_code && filter.country_code !== job.country) ||
           (filter?.date_range && filter.date_range !== job.params.date_range)) throw new SourceError('source_filter_mismatch');
-      array(data.data?.list).slice(0, job.limit).forEach((tag, index) => {
+      const tags = array(data.data?.list).slice(0, job.limit);
+      // Positions are unique per run. Mixing provider ranks with response order,
+      // or accepting a repeated provider rank, would collide and lose the chart.
+      const providerRanks = tags.map(tag => tag.rank_position == null ? null : Number(tag.rank_position));
+      const ranked = providerRanks.every(rank => rank !== null) && new Set(providerRanks).size === providerRanks.length;
+      tags.forEach((tag, index) => {
         const name = requiredText(tag.hashtag_name);
-        const rank = tag.rank_position == null ? null : Number(tag.rank_position);
-        if (rank !== null && (!Number.isSafeInteger(rank) || rank < 1)) throw new SourceError('source_invalid_rank');
+        const rank = ranked ? providerRanks[index] : null;
+        if (providerRanks[index] !== null && (!Number.isSafeInteger(providerRanks[index]) || providerRanks[index] < 1)) throw new SourceError('source_invalid_rank');
         const entry = add(item('hashtag', tag.hashtag_id, {
           title: name.startsWith('#') ? name : '#' + name, source_category: tag.category_name,
           ...(rank === null ? ordered(index) : { position: rank, position_basis: 'provider_rank' }),

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fetchLiveCountry } from '../dashboard/live.mjs';
+import { readYouTubePage } from '../worker/youtube-api.mjs';
 
 const env = { YOUTUBE_API_KEY: 'test-credential' };
 function video(rank) {
@@ -47,7 +48,13 @@ test('a second page failure rejects the entire live chart, whereas a genuinely e
   await assert.rejects(fetchLiveCountry('KR', { env, transport: async () => ++pages === 1
     ? Response.json({ items: [video(1)], nextPageToken: 'next' }) : new Response(null, { status: 503 }) }),
   { code: 'source_http_503' });
-  assert.equal(pages, 2);
+  // The failing page is attempted three times before the chart is rejected.
+  assert.equal(pages, 4);
+  let calls = 0;
+  const recovered = await readYouTubePage(new URL('https://www.googleapis.com/youtube/v3/videos'), {}, async () => ++calls === 1
+    ? new Response(null, { status: 503 }) : Response.json({ items: [] }), AbortSignal.timeout(5000), { sleep: async () => {} });
+  assert.deepEqual(recovered.payload, { items: [] });
+  assert.equal(calls, 2);
   const empty = await fetchLiveCountry('KR', { env, transport: async () => Response.json({ items: [] }) });
   assert.deepEqual(empty.videos, []);
   assert.ok(Number.isFinite(Date.parse(empty.observedAt)));

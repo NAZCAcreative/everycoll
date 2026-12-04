@@ -108,7 +108,9 @@ export async function collectDiscovery({rpc,key,transport=fetch,clock=()=>new Da
         add(row.contentDetails.videoId,{market:country,route:'channel_upload',owner:seed.id,detail:seed.id,recheck:false});
     });
   }));
-  for (const ids of chunks([...roots.keys()],50)) {
+  // A failed lookup skips its own batch. The pass still finishes, so the paid
+  // searches are not repeated by a restart and the slot records a partial result.
+  for (const ids of chunks([...roots.keys()],50)) await optional('videos',async()=>{
     result.recheckRequests++;
     const items=await youtube('videos',{id:ids.join(','),part:'snippet,contentDetails,status,statistics',
       fields:'items(id,snippet(title,channelId,publishedAt),contentDetails/regionRestriction,status/privacyStatus,statistics/viewCount)'});
@@ -116,7 +118,7 @@ export async function collectDiscovery({rpc,key,transport=fetch,clock=()=>new Da
     await optional('channel_profiles',()=>loadProfiles(items.map(v=>v.snippet?.channelId)));
     const rows=items.flatMap(video=>(roots.get(video.id)??[]).map(origin=>observation(video,origin,profiles.get(video.snippet?.channelId),at)).filter(Boolean));
     for(const batch of chunks(rows,400)) result.saved+=await rpc('save',{...lease,rows:batch});
-  }
+  });
   if(result.sourceErrors.length) result.status='partial';
   await rpc('finish',{...lease,result});
   return result;

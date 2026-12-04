@@ -324,3 +324,22 @@ test('the worker can expand US and KR charts using evidence and channel registra
     assert.deepEqual(rows,[{market:'KR',position:1},{market:'US',position:1},{market:'US',position:3}]);
   } finally { await db.close(); }
 });
+
+test('stored pages keep prose that begins with a link and still drop signed or malformed bare links', () => {
+  const kept = storedPayload({ title: 'https://example.com 공식 MV', note: 'http:// 오늘의 뉴스',
+    caption: 'https://youtu.be/abc?key=1 new song', link: 'https://example.invalid/watch?v=1' });
+  assert.deepEqual(kept, { title: 'https://example.com 공식 MV', note: 'http:// 오늘의 뉴스',
+    caption: 'https://youtu.be/abc?key=1 new song', link: 'https://example.invalid/watch?v=1' });
+  assert.deepEqual(storedPayload({ a: 'https://example.invalid/v?sig=abc', b: 'https://user:pw@example.invalid/', c: 'https://[bad' }),
+    { a: null, b: null, c: null });
+});
+
+test('a quota refusal is recognised on every YouTube endpoint, not only search', async () => {
+  const quota = () => Response.json({ error: { errors: [{ reason: 'quotaExceeded' }] } }, { status: 403 });
+  for (const resource of ['videos', 'channels', 'search']) {
+    await assert.rejects(requestJson(new URL('https://www.googleapis.com/youtube/v3/' + resource), {}, { transport: quota }),
+      { code: 'source_quota' });
+  }
+  await assert.rejects(requestJson(new URL('https://www.googleapis.com/youtube/v3/videos'), {},
+    { transport: () => Response.json({ error: { errors: [{ reason: 'forbidden' }] } }, { status: 403 }) }), { code: 'source_http_403' });
+});
