@@ -21,6 +21,13 @@ dialog.account-dialog {
 .account-dialog input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; background: #fff; border: 1px solid #929e85; border-radius: 6px; color: #182214; font-size: 1rem; }
 .account-dialog small { display: block; margin-top: 4px; color: #53604b; font-size: .8rem; font-weight: 400; }
 .account-dialog .account-primary { width: 100%; margin-top: 16px; padding: 10px; background: #25351c; color: #f1ffd9; border-radius: 7px; font-weight: 700; }
+.account-divider { display: flex; gap: 10px; align-items: center; margin: 12px 0; color: #586450; font-size: .85rem; }
+.account-divider::before, .account-divider::after { content: ''; flex: 1; height: 1px; background: #c7cdbf; }
+.account-dialog .account-google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #747775; border-radius: 6px; color: #1f1f1f; background: #fff; font-weight: 600; }
+.account-google svg { flex: none; }
+.account-dialog .account-google:hover:enabled { background: #f8fafd; }
+.account-dialog .account-google:disabled { cursor: default; }
+.account-dialog #accountGoogleHint { text-align: center; }
 .account-links { justify-content: center; flex-wrap: wrap; margin-top: 10px; }
 .account-dialog .account-link { padding: 5px; color: #364a26; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .account-dialog .account-error { color: #8e3029; margin: 8px 0 0; }

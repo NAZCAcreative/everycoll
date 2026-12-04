@@ -220,8 +220,14 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
           { 'Cache-Control': 'private, no-cache', ETag: tag });
       }
       const chartKeys = ['country','view','topic','date','mode','list','format','category','subscribers','days','minViews','publishedOn'];
-      const page = pathname === '/' ? (chartKeys.some(key => url.searchParams.has(key)) ? '/index.html' : '/briefing.html')
-        : pathname === '/studio' ? '/index.html' : pathname;
+      let page = pathname;
+      if (pathname === '/') {
+        page = chartKeys.some(key => url.searchParams.has(key)) ? '/index.html' : '/briefing.html';
+      } else if (pathname === '/studio' || pathname === '/studio/') {
+        page = '/index.html';
+      } else if (pathname === '/briefing' || pathname === '/briefing/') {
+        page = '/briefing.html';
+      }
       const file = path.resolve(publicDir, '.' + page);
       const type = types[path.extname(file)];
       if (!file.startsWith(publicDir + path.sep) || !type) return send(req, res, 404, 'text/plain', 'Not found');

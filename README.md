@@ -26,6 +26,13 @@ Google의 국가별 급상승 검색 RSS는 3시간마다 읽어 저장된 현�
 
 계정에는 `20261130012000_everycoll_accounts.sql` 마이그레이션이 필요하다. 서버용 PostgreSQL 역할에 `everycoll` 스키마 사용 권한과 `everycoll.account_access(text,text,jsonb)` 실행 권한을 부여한다. 계정 전용 연결은 `EVERYCOLL_ACCOUNT_DATABASE_URL`로 지정하며 생략하면 브리핑 연결을 사용한다. HTTPS 프록시 뒤에서 실행할 때는 `EVERYCOLL_PUBLIC_ORIGIN`을 외부 HTTPS 주소로 지정한다.
 
+### Google 로그인 설정
+
+1. 계정 데이터베이스에 [Google 로그인 마이그레이션](supabase/migrations/20261204000000_everycoll_google_login.sql)을 적용한다.
+2. Google Auth Platform에서 앱의 브랜드와 대상을 설정하고 **웹 애플리케이션** 유형의 OAuth 클라이언트를 만든다. 승인된 리디렉션 URI에 서비스의 HTTPS 주소 뒤에 `/api/account/google/callback`을 붙여 등록한다. 로컬 테스트용 URI는 `http://localhost:3008/api/account/google/callback`이다. [Google 설정 안내](https://developers.google.com/identity/openid-connect/openid-connect#settingup)
+3. 대시보드 서버에 `EVERYCOLL_GOOGLE_CLIENT_ID`, `EVERYCOLL_GOOGLE_CLIENT_SECRET`, `EVERYCOLL_PUBLIC_ORIGIN`을 설정한다. 마지막 값은 서비스의 기본 주소다(로컬은 `http://localhost:3008`). 로컬에서는 `.env.local`에 입력하고 `npm run dashboard`로 시작한다. Vercel에서는 환경 변수를 설정한 뒤 다시 배포한다.
+4. 브리핑이나 차트 스튜디오의 **로그인 → Google 계정으로 계속하기**를 누른다. 처음 로그인하면 Google 계정 전용 Everycoll 계정이 생성된다. 이후 같은 Google 계정으로 로그인하면 해당 계정의 후보함과 브리핑이 열린다. 기존 아이디로 저장한 자료는 해당 아이디로 로그인해 볼 수 있다.
+
 스튜디오의 **확인된 영상 전체**는 선택한 국가·날짜·분야에서 국가 근거, 분야 근거, 조회수와 일반 영상 형식을 확인한 고유 영상을 50편씩 보여준다. 여행은 영상 자체의 여행 근거와 채널 등록 국가도 확인한다. 대표 순위와 발행 키워드는 별도 탭에서 볼 수 있다. 브리핑 홈에서 키워드가 보류된 분야는 확인된 영상이 있을 때 최대 3편을 미리 보여준다. [한국 분야별 영상](http://localhost:3008/studio?view=topics&country=KR&topic=travel&list=verified&format=video)
 
 **카테고리별 키워드**에서 국가·날짜·분야를 선택하면 해당 목록의 제목과 업로더 태그에서 확인한 표현을 최대 100개까지 볼 수 있다. 채널 수, 근거 영상 수, 제목 등장 편수 순으로 정렬하며 각 키워드를 펼치면 근거 영상 원본이 나온다. [카테고리별 키워드 열기](http://localhost:3008/studio?view=topics&country=KR&topic=gaming&list=keywords)

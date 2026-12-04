@@ -126,6 +126,11 @@ function createLocalArchive() {
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    process.loadEnvFile(new URL('../.env.local', import.meta.url));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
   const server = http.createServer(createDashboard({
     archive: createLocalArchive(), localTopics: localTopicArchive(path.join(directory,'data','topic-collections')),
     readFormats: createArchiveFormatReader({cacheFile:path.join(directory,'data','video-formats.json'),includeTopics:true}),

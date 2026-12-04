@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { privateStore } from './private-store.mjs';
+import { createGoogleLogin } from './google-login.mjs';
 import { clientAddress, readInput, requestError, respond, sameOrigin } from './private-http.mjs';
 
 const derive = promisify(scrypt);
@@ -51,8 +52,9 @@ function importEntries(entries) {
 }
 
 export function createAccounts({storage = (action, token, data) => privateStore('account',action,token,data),
-  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false} = {}) {
+  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false, google} = {}) {
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
+  const googleLogin = createGoogleLogin(google, {expectedOrigin, hosted, now});
   const attempts = new Map();
   let deriving = 0;
   function take(key, limit) {
@@ -84,7 +86,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     return row;
   }
   function cookie(req, token='') {
-    const secure = hosted || req.socket.encrypted || expectedOrigin?.startsWith('https://');
+    const secure = hosted || req.socket?.encrypted || expectedOrigin?.startsWith('https://');
     return {'Set-Cookie':sessionName+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+
       (token ? sessionSeconds : 0)+(secure ? '; Secure' : '')};
   }
@@ -95,6 +97,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
   async function handle(req,res,url) {
     const action = url.pathname.slice('/api/account/'.length);
     const methods = {session:['GET'],signup:['POST'],login:['POST'],recover:['POST'],logout:['POST'],
+      'google/start':['GET'],'google/callback':['GET'],
       candidates:['GET','POST','PATCH','DELETE'],'candidates/import':['POST']};
     const allowed = Object.hasOwn(methods,action) && methods[action];
     if (!allowed) return respond(res,404,{error:'not_found'});
@@ -104,7 +107,18 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     try {
       if (action === 'session') {
         const owner = await session(req);
-        return respond(res,200,{user:publicUser(owner)});
+        return respond(res,200,{user:publicUser(owner), ...(googleLogin.enabled(req) && {googleSignIn:true})});
+      }
+      if (action.startsWith('google/')) {
+        take('ip/'+action+'/'+clientAddress(req, hosted), 75);
+        return await googleLogin.handle(req, res, url, oldToken, async subject => {
+          const token = randomBytes(32).toString('base64url');
+          const owner = checked(await storage('google_login', hash(token), {
+            subject, previousToken:oldToken, briefingHandle:randomBytes(32).toString('hex'),
+          }));
+          if (!owner.id || !owner.username) throw requestError('unavailable');
+          return cookie(req, token)['Set-Cookie'];
+        });
       }
       if (action === 'logout') {
         if (oldToken) checked(await storage('logout',oldToken,{actor:req.headers['x-everycoll-account']}));
@@ -156,6 +170,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
       return respond(res,action==='signup'?201:200,{user:publicUser(owner),...(recoveryCode && {recoveryCode})},cookie(req,token));
     } catch (error) {
       const code = Object.hasOwn(status,error.code) ? error.code : 'unavailable';
+      if (code === 'rate_limit' && action.startsWith('google/')) return googleLogin.rateLimited(res,url);
       const headers = code==='rate_limit' ? {'Retry-After':'600'} : {};
       return respond(res,status[code] || 503,{error:code},headers);
     }

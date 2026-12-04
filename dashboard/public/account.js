@@ -19,6 +19,19 @@ window.EverycollAccount = (() => {
       <div id="accountConfirmField" hidden><label for="accountConfirm">비밀번호 확인</label><input id="accountConfirm" name="confirmation" type="password" autocomplete="new-password"></div>
       <button type="submit" class="account-primary" id="accountSubmit">로그인</button>
     </form>
+    <div id="accountGoogleOptions" hidden>
+      <div class="account-divider" aria-hidden="true">또는</div>
+      <button type="button" class="account-google" id="accountGoogle" disabled>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48" focusable="false">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.8 24c0-1.59.27-3.13.73-4.59l-7.97-6.19A23.7 23.7 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.81l-7.73-6c-2.15 1.45-4.92 2.31-8.17 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        Google 계정으로 계속하기
+      </button>
+      <small id="accountGoogleHint" hidden>현재 Google 로그인을 사용할 수 없습니다.</small>
+    </div>
     <div id="accountLinks" class="account-links">
       <button type="button" class="account-link" data-mode="signup">회원가입</button>
       <button type="button" class="account-link" data-mode="recover">비밀번호 재설정</button>
@@ -38,6 +51,14 @@ window.EverycollAccount = (() => {
   const form = get('accountForm');
   const name = get('accountName'), password = get('accountPassword'), confirmation = get('accountConfirm');
   const recovery = get('accountRecovery');
+  const googleButton = get('accountGoogle');
+  const googleMessages = {
+    rate_limit: '로그인 시도가 많습니다. 10분 뒤 다시 시도해 주세요.',
+    cancelled: 'Google 로그인을 취소했습니다.',
+    unavailable: '지금은 Google 로그인에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+    account: '계정 상태가 바뀌었습니다. 현재 계정을 확인한 후 다시 시도해 주세요.',
+    failed: 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
+  };
   const messages = {
     username: '아이디는 한글, 영문, 숫자, 밑줄로 3~30자를 입력해 주세요.',
     password: '비밀번호는 공백을 포함해 15~128자로 입력해 주세요.',
@@ -49,12 +70,19 @@ window.EverycollAccount = (() => {
     unavailable: '계정 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   };
   let user = null, known = false, version = 0, inFlight, busy = false, mode;
+  let googleSignIn = false;
   let channel;
   try { channel = new BroadcastChannel('everycoll-account'); } catch {}
 
   function showError(message = '') {
     get('accountError').textContent = message;
     get('accountError').hidden = !message;
+  }
+  function updateGoogleButton() {
+    googleButton.disabled = busy || !googleSignIn;
+    get('accountGoogleHint').hidden = googleSignIn;
+    if (googleSignIn) googleButton.removeAttribute('aria-describedby');
+    else googleButton.setAttribute('aria-describedby', 'accountGoogleHint');
   }
   function show(next) {
     mode = next;
@@ -73,6 +101,7 @@ window.EverycollAccount = (() => {
     get('accountTitle').textContent = titles[next];
     get('accountIntro').textContent = intros[next];
     form.hidden = !isForm; get('accountLinks').hidden = !isForm;
+    get('accountGoogleOptions').hidden = next !== 'login' && next !== 'signup';
     get('accountBackup').hidden = next !== 'backup'; get('accountLogout').hidden = next !== 'member';
     get('accountRetry').hidden = next !== 'offline';
     get('accountNameHint').hidden = next !== 'signup';
@@ -113,7 +142,12 @@ window.EverycollAccount = (() => {
   function refresh() {
     if (inFlight) return inFlight;
     const seq = version;
-    const check = api('session').then(data => { if (seq === version) apply(data.user, true); })
+    const check = api('session').then(data => {
+      if (seq !== version) return;
+      googleSignIn = data.googleSignIn === true;
+      updateGoogleButton();
+      apply(data.user, true);
+    })
       .catch(error => { if (seq === version) apply(null, false); throw error; })
       .finally(() => { if (inFlight === check) inFlight = null; });
     inFlight = check;
@@ -153,6 +187,7 @@ window.EverycollAccount = (() => {
   function setBusy(value) {
     busy = value;
     for (const el of dialog.querySelectorAll('button')) el.disabled = value;
+    updateGoogleButton();
     form.setAttribute('aria-busy', String(value));
   }
   async function authenticate(action) {
@@ -190,6 +225,12 @@ window.EverycollAccount = (() => {
   for (const el of openers) el.onclick = open;
   for (const el of dialog.querySelectorAll('[data-mode]')) el.onclick = () => show(el.dataset.mode);
   form.onsubmit = event => { event.preventDefault(); authenticate(mode); };
+  googleButton.onclick = () => {
+    if (busy || !googleSignIn) return;
+    const returnTo = location.pathname + location.search + location.hash;
+    try { sessionStorage.setItem('everycoll-google-pending', '1'); } catch {}
+    location.assign('/api/account/google/start?' + new URLSearchParams({returnTo}));
+  };
   get('accountLogout').onclick = () => authenticate('logout');
   get('accountRetry').onclick = async () => { show('loading'); await sync(); if (dialog.open) displayState(); };
   get('accountCopy').onclick = async () => {
@@ -205,6 +246,20 @@ window.EverycollAccount = (() => {
     if (location.hash === '#login') history.replaceState(history.state,'',location.pathname + location.search);
   });
   window.addEventListener('hashchange', () => { if (location.hash === '#login') open(); });
-  if (location.hash === '#login') open();
+  const returned = new URL(location.href);
+  const googleError = returned.searchParams.get('googleError');
+  if (googleError !== null) {
+    returned.searchParams.delete('googleError');
+    history.replaceState(history.state, '', returned);
+    open().then(() => {
+      if (dialog.open) showError(Object.hasOwn(googleMessages, googleError) ? googleMessages[googleError] : googleMessages.failed);
+    });
+  } else if (location.hash === '#login') open();
+  try {
+    if (sessionStorage.getItem('everycoll-google-pending')) {
+      sessionStorage.removeItem('everycoll-google-pending');
+      if (googleError === null) ready.then(() => { if (user) announce(); });
+    }
+  } catch {}
   return {get user() { return user; }, get known() { return known; }, ready, current, refresh, memberRequest};
 })();

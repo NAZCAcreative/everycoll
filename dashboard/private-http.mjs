@@ -21,7 +21,7 @@ export function sameOrigin(req, expected) {
 }
 
 export function clientAddress(req, hosted) {
-  return (hosted && req.headers['x-vercel-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || 'local';
+  return (hosted && req.headers['x-vercel-forwarded-for']?.split(',')[0].trim()) || req.socket?.remoteAddress || 'local';
 }
 
 export function respond(res, status, data, headers = {}) {
