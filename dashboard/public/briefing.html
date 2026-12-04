@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="/terms.css">
     <link rel="stylesheet" href="/candidates.css">
     <link rel="stylesheet" href="/account.css">
-    <link rel="preload" href="/broadcast-monitor.webp" as="image" type="image/webp">
     <script src="/terms.js" defer></script>
     <script src="/account.js" defer></script>
     <script src="/candidates.js" defer></script>
@@ -19,29 +18,16 @@
     <script src="/subscription.js" defer></script>
   </head>
   <body class="brief-home">
-    <a class="brief-skip" href="#preview">브리핑 미리보기로 이동</a>
+    <a class="brief-skip" href="#briefing">브리핑 본문으로 이동</a>
     <header class="brief-header">
       <div class="brief-width header-inner">
         <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
-        <nav class="brief-nav" aria-label="주 메뉴"><a href="/" aria-current="page">브리핑</a><a href="/studio" data-preview-studio>차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
+        <nav class="brief-nav" aria-label="주 메뉴"><a href="/briefing" aria-current="page">브리핑</a><a href="/studio" data-preview-studio>차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
         <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">로그인</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
       </div>
     </header>
-    <main>
-      <section class="cover" aria-labelledby="coverTitle">
-        <div class="brief-width cover-inner">
-          <img class="cover-art" src="/broadcast-monitor.webp" width="1672" height="941" fetchpriority="high" alt="">
-          <div class="cover-copy">
-            <div class="cover-source"><span class="source-play" aria-hidden="true"></span>YouTube Data</div>
-            <h1 id="coverTitle">유튜브 트렌드<br><em>브리핑<span>.</span></em></h1>
-            <p>10개국의 인기 영상과 20개 분야의 키워드.<br>관심 있는 분야를 골라 실제 근거 영상까지 확인하세요.</p>
-            <div class="cover-actions">
-              <button type="button" class="primary-action" data-subscribe><span data-subscribe-label>브리핑 구독하기</span><span class="action-arrow" aria-hidden="true">↗</span></button>
-              <a class="cover-preview" href="#discovery">지금 뜨는 영상 <span aria-hidden="true">↓</span></a>
-            </div>
-          </div>
-        </div>
-      </section>
+    <main id="briefing" tabindex="-1">
+      <h1 class="brief-visually-hidden">유튜브 트렌드 브리핑</h1>
       <section class="brief-preview discovery-block" id="discovery" aria-labelledby="discoveryTitle">
         <div class="brief-width">
           <div class="preview-title-row"><h2 id="discoveryTitle">지금 뜨는 영상</h2><a class="preview-all" href="/studio#discoveryReview">수집 현황 보기 ↗</a></div>

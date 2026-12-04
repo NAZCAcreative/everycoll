@@ -336,3 +336,24 @@ test('channel cases resolve the displayed chart and reject invalid input or a di
   }
   assert.equal(readings, 1);
 });
+
+test('hosted reads are bounded per address, and keyword searches more tightly, without affecting other visitors', async () => {
+  const host = 'everycoll.example';
+  const from = ip => ({host, 'x-vercel-forwarded-for': ip});
+  let time = 1_000_000;
+  const handler = createLiveHandler({hosted:true, readKey:async () => null, now:() => time});
+  for (let i = 0; i < 90; i++) assert.equal((await call(handler, '/api/live?country=US', {headers:from('203.0.113.1')})).status, 503);
+  const refused = await call(handler, '/api/live?country=US', {headers:from('203.0.113.1')});
+  assert.equal(refused.status, 429);
+  assert.equal(refused.body.error, 'quota_exceeded');
+  assert.equal(refused.headers['Retry-After'], '60');
+  assert.equal((await call(handler, '/api/live?country=US', {headers:from('203.0.113.2')})).status, 503);
+  time += 60_001;
+  assert.equal((await call(handler, '/api/live?country=US', {headers:from('203.0.113.1')})).status, 503);
+  const score = '/api/keyword-score?country=KR&keyword=test';
+  for (let i = 0; i < 20; i++) assert.notEqual((await call(handler, score, {headers:from('203.0.113.3')})).status, 429);
+  assert.equal((await call(handler, score, {headers:from('203.0.113.3')})).status, 429);
+  // A local dashboard uses the operator's own key and is not limited.
+  const local = createLiveHandler({readKey:async () => null});
+  for (let i = 0; i < 95; i++) assert.equal((await call(local, '/api/live?country=US')).status, 503);
+});

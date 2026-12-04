@@ -201,7 +201,7 @@ window.EverycollCandidates = (() => {
   }
 
   function renderBoard() {
-    board.querySelector('#candidateScope').textContent = owner ? account.user.username + ' 계정에 저장한 영상과 기획 메모입니다.' :
+    board.querySelector('#candidateScope').textContent = owner ? '내 계정에 저장한 영상과 기획 메모입니다.' :
       '이 브라우저에 저장한 영상과 기획 메모입니다.';
     importButton.hidden = !owner;
     const entries = [...saved.values()].sort((a, b) => b.savedAt - a.savedAt || a.videoId.localeCompare(b.videoId));

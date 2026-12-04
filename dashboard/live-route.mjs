@@ -10,7 +10,7 @@ import { parseScoreTerm, scoreKeyword } from './keyword-score.mjs';
 import { createKeywordSearchReader } from './keyword-search.mjs';
 import { findCases, parseChannelInput } from './channel-cases.mjs';
 import { listYouTubeItems } from '../worker/youtube-api.mjs';
-import { sameOrigin } from './private-http.mjs';
+import { clientAddress, sameOrigin } from './private-http.mjs';
 import { sendBody } from './response-body.mjs';
 
 const reuseMs = 30_000;
@@ -79,6 +79,21 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
   const cache = new Map();
   const recentSources = new Map();
   let registering = false;
+  // The hosted routes spend the deployment's own YouTube quota, and a caller
+  // without a browser can omit Origin. Bound each address, and bound keyword
+  // searches as a whole because every new term costs a 100-unit search.
+  const windows = new Map();
+  function overLimit(key, limit, ms) {
+    const at = now();
+    if (windows.size >= 5000) for (const [name, window] of windows) if (window.until <= at) windows.delete(name);
+    let window = windows.get(key);
+    if (!window || window.until <= at) {
+      if (windows.size >= 5000) return true;
+      window = { count: 0, until: at + ms };
+      windows.set(key, window);
+    }
+    return ++window.count > limit;
+  }
 
   async function fetchChart(market, key) {
     if (!key) fail('missing_credentials');
@@ -140,6 +155,13 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
       localHosts.has(host) && (!origin || origin === 'http://' + host) && (!setup || origin);
     if (!allowed || (site && !['none', 'same-origin'].includes(site))) {
       return sendJson(res, 403, { error: 'local_only' });
+    }
+    if (hosted) {
+      const ip = clientAddress(req, true), scoring = url.pathname === '/api/keyword-score';
+      // Evaluate every window so a refused request still counts against the address.
+      const refused = [overLimit('ip/' + ip, 90, 60_000),
+        scoring && overLimit('score/' + ip, 20, 600_000), scoring && overLimit('score', 60, 3_600_000)];
+      if (refused.some(Boolean)) return sendJson(res, 429, { ...catalog, error: 'quota_exceeded' }, { 'Retry-After': '60' });
     }
     try {
       const params = url.searchParams;

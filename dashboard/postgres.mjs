@@ -13,10 +13,14 @@ export function dashboardDatabase(url) {
       connection.searchParams.delete('sslmode');
       ssl = {ca:[...rootCertificates, ca], rejectUnauthorized:true};
     }
-    pools.set(url, new pg.Pool({
+    const pool = new pg.Pool({
       connectionString: connection.href, ssl, max: 4, connectionTimeoutMillis: 30000, idleTimeoutMillis: 30000,
       query_timeout: 45000, application_name: 'everycoll-dashboard',
-    }));
+    });
+    // The pool discards an idle client whose connection drops. Without a
+    // listener that event is an uncaught exception that ends the process.
+    pool.on('error', error => console.error('Dashboard database connection lost', error.code ?? 'connection'));
+    pools.set(url, pool);
   }
   return pools.get(url);
 }

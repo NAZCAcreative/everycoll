@@ -92,11 +92,15 @@ export function createGoogleLogin({ clientId = process.env.EVERYCOLL_GOOGLE_CLIE
 
     const flow = readFlow(req, name);
     if (!flow || flow.redirectUri !== redirectUri || url.searchParams.getAll('state').length !== 1 || url.searchParams.get('state') !== flow.state) {
+      // Reasons are logged without codes, tokens or secrets so a hosted failure can be diagnosed.
+      console.error('Google sign-in failed', flow ? 'state_mismatch' : 'flow_cookie_missing');
       return failure(res, '/studio', 'failed');
     }
     destination = flow.destination;
     if (previousToken !== flow.previousToken) return failure(res, destination, 'account', clear);
     if (url.searchParams.has('error')) {
+      const reason = url.searchParams.get('error');
+      if (reason !== 'access_denied') console.error('Google sign-in failed', /^[a-z_]{1,40}$/.test(reason) ? 'provider_' + reason : 'provider_error');
       return failure(res, destination, url.searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed', clear);
     }
     let subject;
@@ -106,11 +110,18 @@ export function createGoogleLogin({ clientId = process.env.EVERYCOLL_GOOGLE_CLIE
       });
       subject = tokens.claims()?.sub;
       if (typeof subject !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(subject)) throw new Error('Invalid subject');
-    } catch { return failure(res, destination, 'failed', clear); }
+    } catch (error) {
+      const reason = [error.error, error.code, error.name].find(value => /^[\w-]{1,60}$/.test(value ?? ''));
+      console.error('Google sign-in failed', reason ?? 'token_exchange');
+      return failure(res, destination, 'failed', clear);
+    }
     try {
       const sessionCookie = await signIn(subject);
       redirect(res, destination, [clear, sessionCookie]);
-    } catch { failure(res, destination, 'unavailable', clear); }
+    } catch (error) {
+      console.error('Google sign-in storage failed', /^[\w-]{1,60}$/.test(error.code ?? '') ? error.code : 'unavailable');
+      failure(res, destination, 'unavailable', clear);
+    }
   }
   function rateLimited(res, url) {
     failure(res, returnPage(url.searchParams.get('returnTo')), 'rate_limit');

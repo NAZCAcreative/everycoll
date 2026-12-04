@@ -8,19 +8,7 @@ window.EverycollAccount = (() => {
   dialog.innerHTML = `
     <header><h2 id="accountTitle" tabindex="-1">로그인</h2><button type="button" class="account-close" aria-label="계정 창 닫기">×</button></header>
     <p id="accountIntro"></p>
-    <form id="accountForm" method="post" action="/api/account/login">
-      <label for="accountName">아이디</label>
-      <input id="accountName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-      <small id="accountNameHint" hidden>한글, 영문, 숫자, 밑줄을 사용해 3~30자로 입력하세요.</small>
-      <div id="accountRecoveryField" hidden><label for="accountRecovery">복구 코드</label><input id="accountRecovery" name="recovery" autocomplete="off" spellcheck="false"></div>
-      <label for="accountPassword" id="accountPasswordLabel">비밀번호</label>
-      <input id="accountPassword" name="password" type="password" autocomplete="current-password" required>
-      <small id="accountPasswordHint" hidden>공백을 포함해 15~128자로 입력하세요.</small>
-      <div id="accountConfirmField" hidden><label for="accountConfirm">비밀번호 확인</label><input id="accountConfirm" name="confirmation" type="password" autocomplete="new-password"></div>
-      <button type="submit" class="account-primary" id="accountSubmit">로그인</button>
-    </form>
     <div id="accountGoogleOptions" hidden>
-      <div class="account-divider" aria-hidden="true">또는</div>
       <button type="button" class="account-google" id="accountGoogle" disabled>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48" focusable="false">
           <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -32,25 +20,12 @@ window.EverycollAccount = (() => {
       </button>
       <small id="accountGoogleHint" hidden>현재 Google 로그인을 사용할 수 없습니다.</small>
     </div>
-    <div id="accountLinks" class="account-links">
-      <button type="button" class="account-link" data-mode="signup">회원가입</button>
-      <button type="button" class="account-link" data-mode="recover">비밀번호 재설정</button>
-      <button type="button" class="account-link" data-mode="login">로그인으로 돌아가기</button>
-    </div>
-    <div id="accountBackup" hidden>
-      <label for="accountCode">내 복구 코드</label><input id="accountCode" readonly spellcheck="false" autocomplete="off">
-      <button type="button" class="account-link" id="accountCopy">복사</button>
-      <button type="button" class="account-primary" id="accountDone">확인</button>
-    </div>
     <button type="button" class="account-primary" id="accountLogout" hidden>로그아웃</button>
     <button type="button" class="account-primary" id="accountRetry" hidden>다시 연결</button>
     <p id="accountError" class="account-error" role="alert" hidden></p>`;
   document.body.append(dialog);
   const get = id => dialog.querySelector('#' + id);
   const openers = [...document.querySelectorAll('[data-open-account]')];
-  const form = get('accountForm');
-  const name = get('accountName'), password = get('accountPassword'), confirmation = get('accountConfirm');
-  const recovery = get('accountRecovery');
   const googleButton = get('accountGoogle');
   const googleMessages = {
     rate_limit: '로그인 시도가 많습니다. 10분 뒤 다시 시도해 주세요.',
@@ -60,11 +35,6 @@ window.EverycollAccount = (() => {
     failed: 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
   };
   const messages = {
-    username: '아이디는 한글, 영문, 숫자, 밑줄로 3~30자를 입력해 주세요.',
-    password: '비밀번호는 공백을 포함해 15~128자로 입력해 주세요.',
-    username_taken: '이미 사용 중인 아이디입니다.',
-    invalid_login: '아이디와 비밀번호를 다시 확인해 주세요.',
-    invalid_recovery: '아이디와 복구 코드가 일치하는지 확인해 주세요.',
     different_account: '로그인 상태가 바뀌었습니다. 현재 계정을 다시 확인해 주세요.',
     rate_limit: '시도가 많습니다. 10분 뒤 다시 시도해 주세요.',
     unavailable: '계정 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
@@ -86,38 +56,17 @@ window.EverycollAccount = (() => {
   }
   function show(next) {
     mode = next;
-    const isForm = ['login', 'signup', 'recover'].includes(next);
-    const newPassword = next === 'signup' || next === 'recover';
-    password.value = ''; confirmation.value = ''; recovery.value = ''; get('accountCode').value = '';
-    get('accountCopy').textContent = '복사';
-    const titles = {login:'로그인', signup:'회원가입', recover:'비밀번호 재설정', member:'내 계정',
-      backup:'복구 코드를 보관하세요', offline:'계정 연결 확인', loading:'로그인 상태 확인'};
-    const intros = {login:'저장한 기획 후보와 브리핑을 다른 기기에서도 확인하세요.',
-      signup:'기획 후보와 메모를 보관할 계정을 만드세요.',
-      recover:'가입할 때 보관한 복구 코드와 새 비밀번호를 입력하세요.',
-      member:(user?.username || '') + ' 계정으로 로그인했습니다.',
-      backup:'비밀번호를 잊었을 때 사용하는 일회용 코드입니다. 이 창을 닫기 전에 안전한 곳에 보관하세요.',
+    const titles = {login:'로그인', member:'내 계정', offline:'계정 연결 확인', loading:'로그인 상태 확인'};
+    const intros = {login:'Google 계정으로 로그인하면 저장한 기획 후보와 브리핑을 다른 기기에서도 확인할 수 있습니다.',
+      member:'Google 계정으로 로그인했습니다.',
       offline:messages.unavailable, loading:'로그인 상태를 불러오는 중입니다.'};
     get('accountTitle').textContent = titles[next];
     get('accountIntro').textContent = intros[next];
-    form.hidden = !isForm; get('accountLinks').hidden = !isForm;
-    get('accountGoogleOptions').hidden = next !== 'login' && next !== 'signup';
-    get('accountBackup').hidden = next !== 'backup'; get('accountLogout').hidden = next !== 'member';
+    get('accountGoogleOptions').hidden = next !== 'login';
+    get('accountLogout').hidden = next !== 'member';
     get('accountRetry').hidden = next !== 'offline';
-    get('accountNameHint').hidden = next !== 'signup';
-    get('accountPasswordHint').hidden = !newPassword;
-    name.setAttribute('aria-describedby', next === 'signup' ? 'accountNameHint' : '');
-    password.setAttribute('aria-describedby', newPassword ? 'accountPasswordHint' : '');
-    get('accountRecoveryField').hidden = recovery.disabled = next !== 'recover';
-    recovery.required = next === 'recover';
-    get('accountConfirmField').hidden = confirmation.disabled = !newPassword;
-    confirmation.required = newPassword;
-    get('accountPasswordLabel').textContent = next === 'recover' ? '새 비밀번호' : '비밀번호';
-    password.autocomplete = newPassword ? 'new-password' : 'current-password';
-    get('accountSubmit').textContent = next === 'signup' ? '계정 만들기' : next === 'recover' ? '새 비밀번호 저장' : '로그인';
-    for (const link of dialog.querySelectorAll('[data-mode]')) link.hidden = (next === 'login') === (link.dataset.mode === 'login');
     showError();
-    if (dialog.open) (isForm ? name : get('accountTitle')).focus();
+    if (dialog.open) (next === 'login' && googleSignIn ? googleButton : get('accountTitle')).focus();
   }
   function displayState() { show(known ? (user ? 'member' : 'login') : 'offline'); }
   function apply(next, confirmed) {
@@ -188,25 +137,15 @@ window.EverycollAccount = (() => {
     busy = value;
     for (const el of dialog.querySelectorAll('button')) el.disabled = value;
     updateGoogleButton();
-    form.setAttribute('aria-busy', String(value));
   }
-  async function authenticate(action) {
+  async function logout() {
     if (busy) return;
-    if (action !== 'login' && action !== 'logout') {
-      const length = [...password.value.normalize('NFC')].length;
-      if (length < 15 || length > 128) { showError(messages.password); password.focus(); return; }
-      if (password.value !== confirmation.value) { showError('두 비밀번호가 일치하지 않습니다.'); confirmation.focus(); return; }
-    }
-    const data = action === 'logout' ? undefined : {username:name.value, password:password.value};
-    if (action === 'recover') data.recoveryCode = recovery.value;
     setBusy(true); showError();
     try {
-      const result = await api(action, 'POST', data, action === 'logout' ? user?.id : undefined);
+      const result = await api('logout', 'POST', undefined, user?.id);
       ++version; inFlight = null;
-      apply(result.user, true); announce(); form.reset();
-      if (result.recoveryCode) {
-        show('backup'); get('accountCode').value = result.recoveryCode;
-      } else { dialog.close(); }
+      apply(result.user, true); announce();
+      dialog.close();
     } catch (error) {
       if (error.code === 'different_account') { await sync(); displayState(); }
       showError(messages[error.code] || messages.unavailable);
@@ -218,31 +157,20 @@ window.EverycollAccount = (() => {
     try { await refresh(); } catch {}
     if (dialog.open && mode === 'loading') displayState();
   }
-  function close() {
-    form.reset(); get('accountCode').value = '';
-    dialog.close();
-  }
+  function close() { dialog.close(); }
   for (const el of openers) el.onclick = open;
-  for (const el of dialog.querySelectorAll('[data-mode]')) el.onclick = () => show(el.dataset.mode);
-  form.onsubmit = event => { event.preventDefault(); authenticate(mode); };
   googleButton.onclick = () => {
     if (busy || !googleSignIn) return;
     const returnTo = location.pathname + location.search + location.hash;
     try { sessionStorage.setItem('everycoll-google-pending', '1'); } catch {}
     location.assign('/api/account/google/start?' + new URLSearchParams({returnTo}));
   };
-  get('accountLogout').onclick = () => authenticate('logout');
+  get('accountLogout').onclick = logout;
   get('accountRetry').onclick = async () => { show('loading'); await sync(); if (dialog.open) displayState(); };
-  get('accountCopy').onclick = async () => {
-    const code = get('accountCode');
-    try { await navigator.clipboard.writeText(code.value); get('accountCopy').textContent = '복사됨'; }
-    catch { code.focus(); code.select(); showError('선택한 코드를 복사해 보관하세요.'); }
-  };
-  get('accountDone').onclick = close;
   dialog.querySelector('.account-close').onclick = close;
   dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) close(); });
   dialog.addEventListener('close', () => {
-    form.reset(); get('accountCode').value = ''; showError();
+    showError();
     if (location.hash === '#login') history.replaceState(history.state,'',location.pathname + location.search);
   });
   window.addEventListener('hashchange', () => { if (location.hash === '#login') open(); });

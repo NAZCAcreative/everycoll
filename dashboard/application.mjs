@@ -167,6 +167,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       if (['/api/live', '/api/live/credentials', '/api/filtered', '/api/channel-cases', '/api/candidate-videos', '/api/keyword-score', '/api/topic-chart'].includes(url.pathname)) return await handleLive(req, res, url);
       if (!['GET', 'HEAD'].includes(req.method)) return send(req, res, 405, 'text/plain', '', { Allow: 'GET, HEAD' });
       const pathname = decodeURIComponent(url.pathname);
+      if (pathname.includes('\0')) return send(req, res, 400, 'text/plain', http.STATUS_CODES[400]);
       if (pathname === '/api/discovery') {
         const report = await discoveryReport(parseArchiveDate(url.searchParams));
         return send(req,res,report ? 200 : 404,'application/json; charset=utf-8',JSON.stringify(report ?? {error:'archive_not_found'}),
@@ -222,7 +223,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       const chartKeys = ['country','view','topic','date','mode','list','format','category','subscribers','days','minViews','publishedOn'];
       let page = pathname;
       if (pathname === '/') {
-        page = chartKeys.some(key => url.searchParams.has(key)) ? '/index.html' : '/briefing.html';
+        page = chartKeys.some(key => url.searchParams.has(key)) ? '/index.html' : '/landing.html';
       } else if (pathname === '/studio' || pathname === '/studio/') {
         page = '/index.html';
       } else if (pathname === '/briefing' || pathname === '/briefing/') {

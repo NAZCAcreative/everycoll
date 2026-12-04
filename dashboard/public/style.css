@@ -1613,7 +1613,14 @@ dialog::backdrop {
 .guide-table thead { color: var(--muted); }
 .guide-table th[scope="row"] { font-weight: 500; }
 .collection-review { margin: .7rem 0; color: var(--muted); font-size: .85rem; overflow-x: auto; }
-.collection-review summary { cursor: pointer; color: var(--ink); }
+.collection-review summary { display: inline-flex; align-items: center; gap: .45rem; width: fit-content; padding: .3rem .6rem .3rem .45rem;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer; color: #c5c9cd; list-style: none; transition: color .15s, border-color .15s, background .15s; }
+.collection-review summary::-webkit-details-marker { display: none; }
+.collection-review summary::before { content: ''; width: .4rem; height: .4rem; margin-inline: .15rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s; }
+.collection-review[open] summary::before { transform: rotate(45deg); }
+.collection-review summary:hover, .collection-review[open] summary { color: var(--ink); border-color: #4a5148; background: var(--panel); }
+.collection-review summary:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.collection-review + .collection-review { margin-top: -.25rem; }
 .collection-review label { display: inline-block; margin: .8rem 0 0; }
 .collection-review input, #topicOrder { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: .3rem; font: inherit; }
 #scoreGuideEvidence, .guide-observation { border-left: 2px solid var(--lime); padding-left: .8rem; }
@@ -1695,4 +1702,9 @@ dialog::backdrop {
   .view-prefix {
     display: none;
   }
+}
+
+.country-list, .spotlight { scrollbar-color: #3d443a transparent; }
+@media (pointer: coarse) {
+  select, input[type="date"], input[type="search"] { min-height: 2.5rem; }
 }

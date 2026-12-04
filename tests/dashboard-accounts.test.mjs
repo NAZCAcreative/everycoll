@@ -18,50 +18,42 @@ async function request(handler, path, method = 'GET', {cookie, actor, body, orig
   res.cookie = res.headers['Set-Cookie']?.split(';')[0];
   return res;
 }
-const pass = 'a sufficiently long test password';
-const fields = (username, password = pass) => ({username,password});
+const digest = text => createHash('sha256').update(text).digest('hex');
 
-test('account sessions, private candidates and recovery use the migrated database', async t => {
+test('account sessions and private candidates use the migrated database', async t => {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create schema everycoll;');
-  await db.exec(await readFile(new URL('../supabase/migrations/20261130012000_everycoll_accounts.sql', import.meta.url),'utf8'));
+  for (const name of ['20261130012000_everycoll_accounts.sql','20261204000000_everycoll_google_login.sql'])
+    await db.exec(await readFile(new URL('../supabase/migrations/'+name, import.meta.url),'utf8'));
   const storage = async (op, hash, data) => (await db.query('select everycoll.account_access($1,$2,$3::jsonb) as result',
     [op,hash,JSON.stringify(data)])).rows[0].result;
   const accounts = createAccounts({storage, publicOrigin:base});
   const call = (path, method, options) => request(accounts.handle, '/api/account/'+path, method, options);
-  let first, second, recovered, alternateSession;
+  // Sessions start from a verified Google subject, as the callback stores them.
+  let serial = 0;
+  async function signIn(subject) {
+    const token = Buffer.alloc(32, ++serial).toString('base64url');
+    const user = await storage('google_login', digest(token), {subject, briefingHandle:String(serial).repeat(64).slice(0,64)});
+    return {cookie:'everycoll_session='+token, json:{user}};
+  }
+  let first, second, alternateSession;
 
-  await t.test('registers canonical usernames and stores only verifiers and digests', async () => {
+  await t.test('serves Google sessions only and exposes no password entry points', async () => {
     assert.deepEqual((await call('session')).json, {user:null});
-    assert.equal((await call('signup','POST',{body:fields('A'),origin:'https://different.test'})).status,403);
-    assert.equal((await call('signup','POST',{body:fields('A')})).json.error,'username');
-    assert.equal((await call('signup','POST',{body:fields('creator','short')})).json.error,'password');
-    first = await call('signup','POST',{body:fields(' 한글_Creator ')});
-    assert.equal(first.status,201);
+    for (const path of ['signup','login','recover']) assert.equal((await call(path,'POST',{body:{username:'creator'}})).status,404);
+    assert.equal((await call('logout','POST',{origin:'https://different.test'})).status,403);
+    first = await signIn('subject-one');
+    alternateSession = await signIn('subject-one');
     assert.deepEqual(Object.keys(first.json.user).sort(),['id','username']);
-    assert.equal(first.json.user.username,'한글_creator');
-    assert.match(first.json.recoveryCode,/^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$/);
-    assert.match(first.headers['Set-Cookie'],/HttpOnly; SameSite=Lax; Max-Age=2592000; Secure/);
-    assert.equal(first.headers['Cache-Control'],'no-store');
-    assert.equal((await call('signup','POST',{body:fields('한글_creator')})).json.error,'username_taken');
-    assert.equal((await call('login','POST',{body:fields('한글_creator','wrong')})).json.error,'invalid_login');
-    assert.equal((await call('login','POST',{body:fields('unknown_account')})).json.error,'invalid_login');
-    alternateSession = await call('login','POST',{body:fields('한글_CREATOR')});
-    assert.equal(alternateSession.status,200);
-    assert.notEqual(alternateSession.cookie,first.cookie);
+    assert.deepEqual(alternateSession.json.user,first.json.user);
     assert.deepEqual((await call('session','GET',{cookie:alternateSession.cookie})).json,{user:first.json.user});
-    const secret = (await db.query('select verifier,recovery_hash from everycoll.accounts')).rows[0];
-    assert.match(secret.verifier,/^s1\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
-    assert.match(secret.recovery_hash,/^[a-f0-9]{64}$/);
-    const raw = first.cookie.split('=')[1];
-    assert.equal((await db.query('select count(*)::int as n from everycoll.account_sessions where token_hash=$1',
-      [createHash('sha256').update(raw).digest('hex')])).rows[0].n,1);
+    assert.deepEqual((await db.query('select verifier,recovery_hash from everycoll.accounts')).rows,[{verifier:null,recovery_hash:null}]);
     assert.deepEqual((await db.query("select has_function_privilege('anon','everycoll.account_access(text,text,jsonb)','execute') as can_call, has_table_privilege('authenticated','everycoll.accounts','select') as can_read")).rows[0],{can_call:false, can_read:false});
   });
 
   await t.test('isolates members, saves individual fields and imports guest entries idempotently', async () => {
-    second = await call('signup','POST',{body:fields('other_account')});
+    second = await signIn('subject-two');
     const owner = {cookie:first.cookie,actor:first.json.user.id};
     const other = {cookie:second.cookie,actor:second.json.user.id};
     const one = {videoId:'aaaaaaaaaaa'}, two = {videoId:'bbbbbbbbbbb', savedAt:100, note:'비회원 메모', used:true};
@@ -105,35 +97,29 @@ test('account sessions, private candidates and recovery use the migrated databas
     assert.deepEqual((await callBrief('GET',{cookie:guest.cookie,actor:'guest'})).json.subscription,{country:'KR'});
   });
 
-  await t.test('recovery rotates the single-use code and revokes all earlier sessions',async () => {
-    const body={...fields('한글_creator','a new and long test password'),recoveryCode:first.json.recoveryCode};
-    assert.equal((await call('recover','POST',{body:{...body,recoveryCode:'0000'.repeat(8)}})).json.error,'invalid_recovery');
-    recovered = await call('recover','POST',{body});
-    assert.equal(recovered.status,200);
-    assert.notEqual(recovered.json.recoveryCode,first.json.recoveryCode);
-    assert.deepEqual(recovered.json.user,first.json.user);
-    assert.equal((await call('recover','POST',{body})).json.error,'invalid_recovery');
-    assert.equal((await call('login','POST',{body:fields('한글_creator')})).status,401);
-    for (const expired of [first,alternateSession]) assert.equal((await call('session','GET',{cookie:expired.cookie})).json.user,null);
-    assert.equal((await call('candidates','GET',{cookie:recovered.cookie,actor:first.json.user.id})).json.entries.length,1);
-    const again = await call('login','POST',{cookie:recovered.cookie,body:fields('한글_creator',body.password)});
-    assert.equal(again.status,200);
-    assert.equal((await call('session','GET',{cookie:recovered.cookie})).json.user,null);
-    assert.equal((await call('logout','POST',{cookie:again.cookie,actor:second.json.user.id})).status,409);
-    assert.equal((await call('logout','POST',{cookie:again.cookie,actor:first.json.user.id})).status,200);
-    assert.equal((await call('session','GET',{cookie:again.cookie})).json.user,null);
+  await t.test('logout ends only the current session and expired sessions stop working',async () => {
+    assert.equal((await call('logout','POST',{cookie:first.cookie,actor:second.json.user.id})).status,409);
+    const out = await call('logout','POST',{cookie:first.cookie,actor:first.json.user.id});
+    assert.equal(out.status,200);
+    assert.match(out.headers['Set-Cookie'],/^everycoll_session=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0; Secure$/);
+    assert.equal((await call('session','GET',{cookie:first.cookie})).json.user,null);
+    assert.equal((await call('candidates','GET',{cookie:alternateSession.cookie,actor:first.json.user.id})).json.entries.length,1);
     await db.query("update everycoll.account_sessions set expires_at=now()-interval '1 minute' where account_id=$1",[second.json.user.id]);
     assert.equal((await call('session','GET',{cookie:second.cookie})).json.user,null);
   });
 });
 
-test('repeated account attempts are rate limited and become available again', async () => {
+test('repeated Google sign-in attempts are rate limited and become available again', async () => {
   let time=0;
-  const accounts=createAccounts({now:()=>time, publicOrigin:base, storage:async()=>{throw new Error('invalid request reached storage');}});
-  const attempt=()=>request(accounts.handle,'/api/account/signup','POST',{body:fields('x')});
-  for (let i=0;i<12;i++) assert.equal((await attempt()).status,400);
-  const limited=await attempt();
-  assert.equal(limited.status,429); assert.equal(limited.headers['Retry-After'],'600');
+  const accounts=createAccounts({now:()=>time, publicOrigin:base, storage:async()=>{throw new Error('sign-in start reached storage');}});
+  const attempt=async()=>{
+    const res={}, url=new URL('/api/account/google/start',base);
+    await accounts.handle({method:'GET',headers:{host:'everycoll.test'},socket:{remoteAddress:'127.0.0.1'}},
+      {writeHead(status,headers){Object.assign(res,{status,location:headers.Location});},end(){}},url);
+    return res.location;
+  };
+  for (let i=0;i<75;i++) assert.equal(await attempt(),'/studio?googleError=unavailable');
+  assert.equal(await attempt(),'/studio?googleError=rate_limit');
   time=600001;
-  assert.equal((await attempt()).status,400);
+  assert.equal(await attempt(),'/studio?googleError=unavailable');
 });
