@@ -10,13 +10,14 @@ const idPattern = /^[a-zA-Z0-9_-]{11}$/;
 const channelPattern = /^UC[a-zA-Z0-9_-]{22}$/;
 const dayMs = 86400000;
 
-export function marketPlan(slot) {
+export function marketPlan(slot, paused = new Set()) {
   const local = new Date(Date.parse(slot)+9*3600000);
   const day = Math.floor(local.getTime()/dayMs);
   const hours = [6,9,12,15,18,21];
   const index = Math.max(0,hours.indexOf(local.getUTCHours()));
-  const countries = Object.keys(markets);
-  return [0,1].map(offset=>{
+  // The rotation covers only the countries still being collected.
+  const countries = Object.keys(markets).filter(country=>!paused.has(country));
+  return [0,1].slice(0,countries.length).map(offset=>{
     const country = countries[(day*12 + index*2 + offset)%countries.length];
     const [language,...phrases] = markets[country];
     return {country,language,phrase:phrases[(day+index+offset)%phrases.length]};
@@ -51,10 +52,10 @@ export function observation(video, origin, profile, at) {
     market:origin.market,route:origin.route,detail:origin.detail,recheck:origin.recheck};
 }
 
-export async function collectDiscovery({rpc,key,transport=fetch,clock=()=>new Date()}) {
+export async function collectDiscovery({rpc,key,transport=fetch,clock=()=>new Date(),paused=new Set()}) {
   const lease = await rpc('start',{});
   if (lease.busy) return {status:'already_started'};
-  const plan = marketPlan(lease.slot);
+  const plan = marketPlan(lease.slot,paused);
   const {videos,channels} = await rpc('candidates',{...lease,markets:plan.map(p=>p.country)});
   const result = {status:'succeeded',saved:0,recheckRequests:0,searchRequests:0,sourceErrors:[]};
   const roots = new Map(), profiles = new Map();

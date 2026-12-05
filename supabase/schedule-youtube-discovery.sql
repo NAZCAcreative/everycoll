@@ -9,7 +9,9 @@ create or replace function everycoll.request_discovery_rss() returns void langua
 declare tick timestamptz := date_bin(interval '3 hours',now(),'2000-01-01 00:00Z'::timestamptz); country text;
 begin
     if not pg_try_advisory_xact_lock(hashtextextended('everycoll:rss',0)) then return; end if;
-    foreach country in array array['KR','JP','TH','VN','US','PH','LK','RU','IN','ID'] loop
+    -- Countries paused on the administration page are not requested.
+    foreach country in array array(select m from unnest(array['KR','JP','TH','VN','US','PH','LK','RU','IN','ID']) m
+        where not exists(select from everycoll.collection_countries c where c.code=m and not c.enabled)) loop
         if not exists(select from everycoll.discovery_rss_requests where slot=tick and market=country) then
             insert into everycoll.discovery_rss_requests(slot,market,request_id)
             values(tick,country,net.http_get(url:='https://trends.google.com/trending/rss',params:=jsonb_build_object('geo',country),timeout_milliseconds:=15000));

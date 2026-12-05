@@ -1,5 +1,5 @@
 import { configuration, missingKeys, scheduleSlot } from './config.mjs';
-import { checkDatabase, connectDatabase } from './database.mjs';
+import { checkDatabase, connectDatabase, pausedCountries } from './database.mjs';
 import { errorCode, runCollection } from './run.mjs';
 import { topicSource } from './youtube-topics.mjs';
 
@@ -29,11 +29,14 @@ try {
     await db.connect();
     connected = true;
     await checkDatabase(db, config.jobs.some(job => job.source === 'most_popular' && job.limit === 1000) || dailyBriefings, dailyBriefings);
+    // The administration page pauses a country; its jobs are left out of this run.
+    const paused = await pausedCountries(db);
     if (mode === 'check') {
+      console.log('Paused countries: ' + ([...paused].sort().join(',') || 'none'));
       if (config.jobs.some(job => missingKeys(job, process.env).length)) throw new Error('Missing enabled platform credentials');
       console.log('Database privileges and configuration OK');
     } else {
-      const counts = await runCollection(db, config, process.env);
+      const counts = await runCollection(db, { ...config, jobs: config.jobs.filter(job => !paused.has(job.country)) }, process.env);
       console.log(JSON.stringify({ status: 'finished', ...counts }));
       if (counts.failed) process.exitCode = 1;
     }

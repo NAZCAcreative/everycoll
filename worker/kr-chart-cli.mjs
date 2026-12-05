@@ -1,4 +1,4 @@
-import { connectDatabase } from './database.mjs';
+import { connectDatabase, pausedCountries } from './database.mjs';
 import { SourceError } from './http.mjs';
 import { advanceChart, archivedCountryUploads, chartTarget, dailyCallLimit, seedChart, youtubeChartReader } from './kr-video-chart.mjs';
 import { seoulDay } from '../dashboard/archive-date.mjs';
@@ -31,7 +31,8 @@ async function collect() {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) throw new SourceError('missing_youtube_key');
   await db.connect();
-  const lock = await db.query('select pg_try_advisory_lock(hashtext($1),hashtext($2)) as held',
+  if ((await pausedCountries(db)).has(country)) return log({ outcome: 'paused' });
+  const lock =await db.query('select pg_try_advisory_lock(hashtext($1),hashtext($2)) as held',
     ['everycoll.' + country.toLowerCase() + '_video_chart', day]);
   if (!lock.rows[0].held) return log({ outcome: 'already_running' });
   const base = await db.query(`

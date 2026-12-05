@@ -19,6 +19,7 @@ import { parseArchiveDate, seoulDay } from './archive-date.mjs';
 import { createBriefingHandler } from './briefing-subscriptions.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createAdmin } from './admin.mjs';
+import { createCollectionCountries } from './collection-countries.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(directory, 'public');
@@ -37,15 +38,16 @@ function send(req, res, status, type, content, headers = {}) {
 
 export function createDashboard({ archive, hosted = false, localTopics, readArchiveBriefing = hosted,
   readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper(),
-  accounts = createAccounts({hosted}), adminStorage }) {
+  accounts = createAccounts({hosted}), adminStorage, countries = createCollectionCountries() }) {
   const refreshInterval = 15 * 60_000;
   const localPages = new WeakMap();
   const pendingTopicReads = new Map();
   const topicHistory = new Map();
   const discoveryCache = new Map();
-  const handleAdmin = createAdmin({accounts, archive, hosted, ...(adminStorage && {storage:adminStorage})});
+  const handleAdmin = createAdmin({accounts, archive, hosted, countries, ...(adminStorage && {storage:adminStorage})});
   const handleBriefing = createBriefingHandler({
     hosted,
+    visibleCountries: countries.visible,
     readAccount: accounts.session,
     readEdition: readArchiveBriefing
       ? async ({ country, topic, date }, preview) => topicPreview(await loadArchiveTopic(country, topicById.get(topic),
@@ -187,7 +189,8 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       }
       if (pathname === '/api/collection-review') {
         const report = await archive.review(parseArchiveDate(url.searchParams));
-        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(report),{'Cache-Control':'no-store'});
+        const shown = Array.isArray(report?.countries) ? {...report, countries:await countries.visible(report.countries)} : report;
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(shown),{'Cache-Control':'no-store'});
       }
       if (pathname === '/api/rankings/dates') {
         const { archiveDate, availableDates } = await archive.index();
@@ -263,7 +266,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       const type = types[path.extname(file)];
       if (!file.startsWith(publicDir + path.sep) || !type) return send(req, res, 404, 'text/plain', 'Not found');
       const content = file === path.join(publicDir, 'index.html')
-        ? renderStudio(await readFile(file, 'utf8'))
+        ? renderStudio(await readFile(file, 'utf8'), await countries.visible(catalog.countries))
         : await readFile(file);
       return send(req, res, 200, type, content, { 'Cache-Control': memberPages.has(page) ? 'private, no-store' : 'no-cache' });
     } catch (error) {

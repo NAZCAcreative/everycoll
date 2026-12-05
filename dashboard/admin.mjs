@@ -1,5 +1,6 @@
 import { privateStore } from './private-store.mjs';
 import { readInput, requestError, respond, sameOrigin } from './private-http.mjs';
+import { catalog, compareCountryOrder } from './chart.mjs';
 
 const status = { invalid_request:400, too_large:413, signed_out:401, forbidden:403, different_account:409,
   missing:404, protected:409 };
@@ -7,7 +8,7 @@ const memberActions = { block:'block', unblock:'unblock', signOut:'sign_out' };
 
 // The database confirms the administrator on every call, so nothing here
 // depends on what the browser or a reused session says about the caller.
-export function createAdmin({ accounts, archive, hosted = false,
+export function createAdmin({ accounts, archive, hosted = false, countries,
   storage = (action, token, data) => privateStore('admin', action, token, data),
   publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN } = {}) {
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
@@ -22,11 +23,18 @@ export function createAdmin({ accounts, archive, hosted = false,
       Promise.resolve().then(() => archive.review()).catch(() => null),
     ]);
     return { archiveDate:index?.archiveDate ?? null, availableDates:index?.availableDates ?? [],
-      review:review?.countries ? { day:review.day, reviewedAt:review.reviewedAt, countries:review.countries } : null };
+      review:review?.countries ? { day:review.day, reviewedAt:review.reviewedAt,
+        countries:countries ? await countries.visible(review.countries) : review.countries } : null };
+  }
+  // Every collected country with its switch, named for the administration page.
+  async function switches() {
+    const names = new Map(catalog.countries.map(country => [country.code, country.name]));
+    return (countries ? await countries.list() : []).map(entry => ({ ...entry, name:names.get(entry.code) ?? entry.code }))
+      .sort((a, b) => compareCountryOrder(a, b));
   }
   return async function handleAdmin(req, res, url) {
     const action = url.pathname.slice('/api/admin/'.length);
-    const methods = { overview:['GET'], members:['GET'], member:['POST'] };
+    const methods = { overview:['GET'], members:['GET'], member:['POST'], country:['POST'] };
     const allowed = Object.hasOwn(methods, action) && methods[action];
     if (!allowed) return respond(res, 404, { error:'not_found' });
     if (!allowed.includes(req.method)) return respond(res, 405, { error:'method' }, { Allow:allowed.join(', ') });
@@ -38,7 +46,13 @@ export function createAdmin({ accounts, archive, hosted = false,
       if (typeof actor !== 'string' || !/^[0-9a-f-]{36}$/.test(actor)) throw requestError('different_account');
       if (action === 'overview') {
         const [summary, collected] = await Promise.all([storage('overview', token, { actor }).then(checked), collection()]);
-        return respond(res, 200, { ...summary, collection:collected, hosted });
+        return respond(res, 200, { ...summary, collection:collected, countries:await switches(), hosted });
+      }
+      if (action === 'country') {
+        const data = await readInput(req);
+        if (!countries || !data || typeof data.code !== 'string' || !/^[A-Z]{2}$/.test(data.code) || typeof data.enabled !== 'boolean')
+          throw requestError('invalid_request');
+        return respond(res, 200, checked(await countries.set(token, actor, data.code, data.enabled)));
       }
       if (action === 'members') {
         const params = url.searchParams, search = (params.get('search') ?? '').trim();

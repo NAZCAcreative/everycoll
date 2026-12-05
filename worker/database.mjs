@@ -36,6 +36,14 @@ export async function checkDatabase(db, requireYouTubeKeywords = false, requireB
   }
 }
 
+// Countries an administrator has paused. Every country runs until the setting exists.
+export async function pausedCountries(db) {
+  const check = await db.query("select has_table_privilege(current_user, to_regclass('everycoll.collection_countries'), 'SELECT') as ready");
+  if (!check.rows[0].ready) return new Set();
+  const { rows } = await db.query('select code from everycoll.collection_countries where not enabled');
+  return new Set(rows.map(row => row.code));
+}
+
 export async function claim(db, job, slot, days) {
   const { rows } = await db.query(`
     insert into everycoll.collection_runs as r

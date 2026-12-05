@@ -1,8 +1,10 @@
 import { createDashboard } from '../dashboard/application.mjs';
 import { createHostedArchive } from '../dashboard/hosted-archive.mjs';
+import { createCollectionCountries } from '../dashboard/collection-countries.mjs';
 
 export const config = { supportsResponseStreaming: true };
-const handle = createDashboard({ hosted: true, archive: createHostedArchive() });
+const countries = createCollectionCountries();
+const handle = createDashboard({ hosted: true, countries, archive: createHostedArchive(undefined, undefined, countries.paused) });
 
 export default function dashboard(req, res) {
   const url = new URL(req.url, 'http://localhost');

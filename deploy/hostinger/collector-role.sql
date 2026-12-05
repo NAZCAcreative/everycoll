@@ -19,6 +19,14 @@ do $$ begin
     if to_regprocedure('public.everycoll_discovery_task(text,jsonb)') is not null then
         grant execute on function public.everycoll_discovery_task(text,jsonb) to everycoll_worker;
     end if;
+    if to_regclass('everycoll.collection_countries') is not null then
+        grant select on everycoll.collection_countries to everycoll_worker;
+        if not exists (select 1 from pg_policies where schemaname = 'everycoll'
+            and tablename = 'collection_countries' and policyname = 'collector_read_countries') then
+            create policy collector_read_countries on everycoll.collection_countries
+                for select to everycoll_worker using (true);
+        end if;
+    end if;
     if to_regprocedure('everycoll.youtube_topic_search_pages(text[],integer)') is not null then
         grant execute on function everycoll.youtube_topic_search_pages(text[],integer) to everycoll_worker;
     end if;

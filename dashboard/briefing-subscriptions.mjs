@@ -53,7 +53,8 @@ function reviewedEdition(card) {
 }
 
 export function createBriefingHandler({storage=briefingStorage, readEdition,
-  now=Date.now, publicOrigin=process.env.EVERYCOLL_PUBLIC_ORIGIN, readAccount, hosted=false} = {}) {
+  now=Date.now, publicOrigin=process.env.EVERYCOLL_PUBLIC_ORIGIN, readAccount, hosted=false,
+  visibleCountries=async list => list} = {}) {
   const requests = new Map();
   const editions = new Map();
   async function edition(settings, preview = false) {
@@ -72,8 +73,9 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
   }
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
   return async (req,res,url) => {
-    if (url.pathname === '/api/briefing/options') return req.method === 'GET' ? respond(res,200,options) :
-      respond(res,405,{}, {Allow:'GET'});
+    // Countries paused by an administrator are not offered.
+    if (url.pathname === '/api/briefing/options') return req.method === 'GET' ?
+      respond(res,200,{...options,countries:await visibleCountries(options.countries)}) : respond(res,405,{}, {Allow:'GET'});
     const method = req.method;
     if (!['GET','POST','PATCH','DELETE'].includes(method)) return respond(res,405,{}, {Allow:'GET, POST, PATCH, DELETE'});
     try {
@@ -84,7 +86,7 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
         if (p.getAll('country').length !== 1 || !countries.has(country)) throw failure('country');
         if (p.getAll('topic').length !== 1 || !topics.has(topic)) throw failure('topics');
         const chart = await edition({country,topic,date:parseArchiveDate(p)},true);
-        return respond(res,200,{countries:options.countries,videoTopics:options.topics,chart});
+        return respond(res,200,{countries:await visibleCountries(options.countries),videoTopics:options.topics,chart});
       }
       if (method !== 'GET') {
         if (!sameOrigin(req,expectedOrigin)) return respond(res,403,{error:'origin'});

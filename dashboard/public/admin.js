@@ -11,8 +11,8 @@
     forbidden: '관리자 권한이 없습니다.',
     signed_out: '로그인이 만료되었습니다. 다시 로그인해 주세요.',
     different_account: '로그인한 계정이 바뀌었습니다. 새로고침해 주세요.',
-    protected: '관리자 계정과 본인 계정은 변경할 수 없습니다.',
-    missing: '회원을 찾을 수 없습니다.',
+    protected: '변경할 수 없습니다. 관리자 계정과 본인 계정은 바꿀 수 없고, 수집 국가는 하나 이상 남아야 합니다.',
+    missing: '대상을 찾을 수 없습니다.',
     unavailable: '관리자 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.'
   };
   const countryNames = new Map();
@@ -85,6 +85,21 @@
       ['진행 중', number(runs.running ?? 0)],
       ['지원되지 않음', number(runs.unsupported ?? 0)]
     ]);
+    const switches = data.countries ?? [];
+    for (const item of switches) countryNames.set(item.code, item.name);
+    if (!switches.length) emptyRow(get('countryRows'), 4, '수집 국가 설정을 불러올 수 없습니다.');
+    else get('countryRows').replaceChildren(...switches.map(item => {
+      const actions = element('div', undefined, 'admin-actions');
+      const button = element('button', item.enabled ? '수집 중지' : '수집 재개', 'admin-button');
+      button.type = 'button';
+      button.onclick = () => confirmAction('country', {code: item.code, enabled: !item.enabled},
+        item.name + (item.enabled ? ' 수집 중지' : ' 수집 재개'),
+        item.enabled ? item.name + ' 수집을 중지합니다. 다음 수집부터 빠지고 사이트 목록에서 숨겨집니다.'
+          : item.name + ' 수집을 재개합니다. 다음 수집부터 포함되고 사이트 목록에 다시 표시됩니다.', button.textContent);
+      actions.append(button);
+      return row([[country(item.code)], [item.enabled ? state('수집 중', 'good') : state('중지됨')],
+        [when(item.updatedAt)], [actions]]);
+    }));
     const review = collected.review;
     get('reviewNote').textContent = review ? review.day + ' 기준 · ' + when(review.reviewedAt) + ' 점검' : '점검 기록을 불러올 수 없습니다.';
     if (!review?.countries.length) emptyRow(get('reviewRows'), 7, '점검 기록이 없습니다.');
@@ -112,7 +127,7 @@
       const add = (label, action, title, text) => {
         const button = element('button', label, 'admin-button');
         button.type = 'button';
-        button.onclick = () => confirmAction(member, action, title, text, label);
+        button.onclick = () => confirmAction('member', {id: member.id, action}, title, text, label);
         actions.append(button);
       };
       if (member.sessions > 0) add('로그아웃', 'signOut', '모든 기기에서 로그아웃',
@@ -137,8 +152,8 @@
 
   const dialog = get('adminConfirm');
   let pending = null;
-  function confirmAction(member, action, title, text, label) {
-    pending = {id: member.id, action};
+  function confirmAction(path, body, title, text, label) {
+    pending = {path, body};
     get('adminConfirmTitle').textContent = title;
     get('adminConfirmText').textContent = text;
     dialog.querySelector('[data-confirm]').textContent = label;
@@ -150,7 +165,7 @@
     dialog.close();
     if (!change) return;
     await run(async () => {
-      await request('member', change);
+      await request(change.path, change.body);
       await Promise.all([request('overview').then(showOverview), loadMembers(true)]);
       status('변경했습니다.');
     });

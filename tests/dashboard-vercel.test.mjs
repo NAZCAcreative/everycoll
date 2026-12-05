@@ -21,7 +21,7 @@ test('the entry page is public and offers one Google sign-in to the member page'
   assert.equal(home, await landing.text());
   const headline = home.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '').trim();
   assert.equal(headline, '알고리즘 밖에서, 지금 뜨는 영상.');
-  assert.match(home, /<p>10개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요\.<\/p>/);
+  assert.match(home, /<p>8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요\.<\/p>/);
   assert.equal([...home.matchAll(/<(?:a|button)\b/gi)].length, 1);
   assert.match(home, /<a\b[^>]*href="\/api\/account\/google\/start\?returnTo=%2Fmy"[^>]*>[\s\S]*?Google 계정으로 시작하기[\s\S]*?<\/a>/);
   assert.doesNotMatch(home, /studioCatalog|data-subscribe|id="(?:discovery|preview)"/);

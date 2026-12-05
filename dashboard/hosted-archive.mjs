@@ -41,7 +41,7 @@ async function queryArchive(sql, values) {
   }
 }
 
-export function createHostedArchive(query = queryArchive, now = Date.now) {
+export function createHostedArchive(query = queryArchive, now = Date.now, paused = async () => new Set()) {
   const indexes = cachedReads(8, 30_000, now);
   const markets = cachedReads(20, 120_000, now);
   const snapshots = cachedReads(8, 120_000, now);
@@ -53,7 +53,14 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
     if (day && !batch.archiveDate) throw Object.assign(new Error('Missing archive'), {
       code: 'archive_not_found', availableDates: batch.availableDates,
     });
-    return batch;
+    // A paused country is absent from every chart, comparison and rank lookup.
+    const off = await paused();
+    return off.size ? {...batch, countries:batch.countries.filter(market => !off.has(market.code))} : batch;
+  }
+  function marketOf(batch, code) {
+    const market = batch.countries.find(entry => entry.code === code);
+    if (!market) throw Object.assign(new Error('Country not served'), {code:'invalid_country'});
+    return market;
   }
   function countryFrom(batch, market, regionalOnly = false) {
     const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, market.code, regionalOnly].join('/');
@@ -61,7 +68,9 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
   }
   async function rankings(day, code) {
     const batch = await batchFor(day);
-    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, code, ...batch.availableDates].join('/');
+    if (code) marketOf(batch, code);
+    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, code, ...batch.availableDates,
+      ...batch.countries.map(market => market.code)].join('/');
     const read = countries => readRankingBatch(query, {...batch,countries}, true, undefined, market => countryFrom(batch, market));
     return snapshots(key, async () => {
       if (!code) return prepareArchiveSnapshot(await read(batch.countries));
@@ -76,13 +85,13 @@ export function createHostedArchive(query = queryArchive, now = Date.now) {
   }
   async function regional(day, code) {
     const batch = await batchFor(day);
-    const country = await countryFrom(batch, batch.countries.find(market => market.code === code), true);
+    const country = await countryFrom(batch, marketOf(batch, code), true);
     // Topic evidence uses only the national base chart from the same slot.
     return prepareArchiveSnapshot({...batch, countries:[country]});
   }
   async function rankingPage(day, code, options, readFormats, scopeCountries, retry = true) {
     const batch = await batchFor(day);
-    const market = batch.countries.find(m => m.code === code);
+    const market = marketOf(batch, code);
     const key = [batch.archiveDate,batch.scheduledFor,batch.scopeKey,code].join('/');
     const model = await pageIndexes(key, async () => {
       let source, details;

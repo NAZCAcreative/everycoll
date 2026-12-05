@@ -7,6 +7,10 @@ import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { createAccounts } from '../dashboard/accounts.mjs';
 import { createDashboard } from '../dashboard/application.mjs';
+import { createCollectionCountries } from '../dashboard/collection-countries.mjs';
+import { createHostedArchive } from '../dashboard/hosted-archive.mjs';
+import { marketPlan } from '../worker/youtube-discovery.mjs';
+import { pausedCountries } from '../worker/database.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 
@@ -15,7 +19,8 @@ test('members sign in to see the service and only administrators manage members'
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create role everycoll_dashboard;');
   for (const name of ['20261127083635_everycoll_trends.sql', '20261129020000_everycoll_briefing_signups.sql',
-    '20261130012000_everycoll_accounts.sql', '20261204000000_everycoll_google_login.sql', '20261205000000_everycoll_admin.sql'])
+    '20261130012000_everycoll_accounts.sql', '20261204000000_everycoll_google_login.sql', '20261205000000_everycoll_admin.sql',
+    '20261206000000_everycoll_collection_countries.sql'])
     await db.exec(await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'));
   const call = name => async (action, token, data) => (await db.query(
     'select everycoll.' + name + '($1,$2,$3::jsonb) as result', [action, token, JSON.stringify(data)])).rows[0].result;
@@ -23,8 +28,9 @@ test('members sign in to see the service and only administrators manage members'
   let time = Date.now();
   const accounts = createAccounts({storage, now:() => time});
   const review = {day:'2026-12-04', reviewedAt:'2026-12-04T15:10:00Z', countries:[{code:'KR', target:1000, verifiedVideos:1000, shortfall:0}]};
+  const countries = createCollectionCountries({storage:call('collection_access'), now:() => time});
   const archive = {index:async () => ({archiveDate:'2026-12-05', availableDates:['2026-12-05','2026-12-04']}), review:async () => review};
-  const server = createServer(createDashboard({archive, accounts, adminStorage:call('admin_access')}));
+  const server = createServer(createDashboard({archive, accounts, countries, adminStorage:call('admin_access')}));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -73,7 +79,10 @@ test('members sign in to see the service and only administrators manage members'
       values('live','youtube','most_popular','v3','public','default','KR','daily',now()-interval '1 hour',now(),'succeeded',null,now()+interval '1 day'),
         ('live','youtube','most_popular','v3','public','default','US','daily',now()-interval '2 hours',null,'failed','quota',now()+interval '1 day'),
         ('test','youtube','most_popular','v3','public','default','JP','daily',now()-interval '2 hours',null,'failed','fixture',now()+interval '1 day')`);
-    const {json} = await visit(admin, '/api/admin/overview');
+    const {countries:switches, ...json} = (await visit(admin, '/api/admin/overview')).json;
+    assert.deepEqual(switches.map(item => [item.code, item.name, item.enabled]).slice(0, 3),
+      [['KR','한국',true], ['US','미국',true], ['JP','일본',true]]);
+    assert.equal(switches.length, 10);
     assert.deepEqual({...json, failures:json.failures.map(({scheduledFor, ...rest}) => rest)}, {
       members:3, newMembers:3, recentMembers:3, sessions:3, admins:1, blocked:0, candidates:1, subscriptions:1,
       runs:{succeeded:1, failed:1}, failures:[{platform:'youtube', source:'most_popular', country:'US', error:'quota'}],
@@ -128,6 +137,50 @@ test('members sign in to see the service and only administrators manage members'
       has_function_privilege('authenticated','everycoll.admin_access(text,text,jsonb)','execute') as member,
       has_function_privilege('everycoll_dashboard','everycoll.admin_access(text,text,jsonb)','execute') as dashboard`)).rows[0],
       {guest:false, member:false, dashboard:true});
+  });
+
+  await t.test('an administrator pauses a country for the collector and the whole site', async () => {
+    const plain = await signIn('plain-subject', false);
+    assert.equal((await visit(plain, '/api/admin/country', {code:'RU', enabled:false})).status, 403);
+    assert.equal((await visit(admin, '/api/admin/country', {code:'ru', enabled:false})).status, 400);
+    assert.equal((await visit(admin, '/api/admin/country', {code:'RU', enabled:'no'})).status, 400);
+    assert.equal((await visit(admin, '/api/admin/country', {code:'ZZ', enabled:false})).status, 404);
+    assert.equal((await pausedCountries(db)).size, 0);
+    for (const code of ['RU','LK'])
+      assert.deepEqual((await visit(admin, '/api/admin/country', {code, enabled:false})).json, {changed:1});
+    assert.deepEqual((await visit(admin, '/api/admin/country', {code:'RU', enabled:false})).json, {changed:0});
+
+    const listed = (await visit(plain, '/api/briefing/options')).json.countries.map(item => item.code);
+    assert.equal(listed.length, 8);
+    assert.ok(!listed.includes('RU') && !listed.includes('LK'));
+    const page = (await visit(plain, '/studio')).text;
+    const served = JSON.parse(/<script id="studioCatalog" type="application\/json">(.*?)<\/script>/s.exec(page)[1]);
+    assert.deepEqual(served.countries.map(item => item.code), listed);
+    assert.deepEqual((await visit(admin, '/api/admin/overview')).json.countries
+      .filter(item => !item.enabled).map(item => item.code).sort(), ['LK','RU']);
+
+    const paused = await pausedCountries(db);
+    assert.deepEqual([...paused].sort(), ['LK','RU']);
+    const planned = new Set();
+    for (let day = 1; day <= 5; day++) for (const hour of ['06','09','12','15','18','21'])
+      for (const {country} of marketPlan('2026-12-0' + day + 'T' + hour + ':20:00+09:00', paused)) planned.add(country);
+    assert.deepEqual([...planned].sort(), [...listed].sort());
+
+    const index = {archiveDate:'2026-12-05', availableDates:['2026-12-05'], scheduledFor:'2026-12-05T00:00:00Z', scopeKey:'chart',
+      countries:[...listed, 'RU', 'LK'].map(code => ({code, name:code, status:'missing', videos:[]}))};
+    const hosted = createHostedArchive(async () => ({snapshot:JSON.stringify(index)}), Date.now, countries.paused);
+    assert.deepEqual([...(await hosted.rankings()).sources.keys()].sort(), [...listed].sort());
+    await assert.rejects(hosted.rankings(undefined, 'RU'), {code:'invalid_country'});
+
+    for (const code of listed.slice(1))
+      assert.deepEqual((await visit(admin, '/api/admin/country', {code, enabled:false})).json, {changed:1});
+    const last = await visit(admin, '/api/admin/country', {code:listed[0], enabled:false});
+    assert.deepEqual([last.status, last.json.error], [409, 'protected']);
+    assert.deepEqual((await visit(admin, '/api/admin/country', {code:'RU', enabled:true})).json, {changed:1});
+    assert.deepEqual((await visit(plain, '/api/briefing/options')).json.countries.map(item => item.code).sort(), [listed[0], 'RU'].sort());
+    assert.deepEqual((await db.query(`select has_function_privilege('anon','everycoll.collection_access(text,text,jsonb)','execute') as guest,
+      has_function_privilege('everycoll_dashboard','everycoll.collection_access(text,text,jsonb)','execute') as dashboard`)).rows[0],
+      {guest:false, dashboard:true});
   });
 
   await t.test('a signed-out session stops opening pages once the brief reuse ends', async () => {

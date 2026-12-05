@@ -928,7 +928,9 @@ function setMetadata(data) {
     el('recommendationFormula').replaceChildren(termHelp.annotate(data.keywordMethod.formula || '', '가중치'));
   }
   if (Array.isArray(data.countries) && data.countries.length) {
-    countries = data.countries;
+    // The page was served with the countries still collected; a response never adds to them.
+    const served = studioCatalog.countries && new Set(studioCatalog.countries.map(c => c.code));
+    countries = served ? data.countries.filter(c => served.has(c.code)) : data.countries;
     countryMenu();
   }
   const order = data.countryOrderSource;
