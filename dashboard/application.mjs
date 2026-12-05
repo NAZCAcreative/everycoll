@@ -18,12 +18,16 @@ import { getLiveKey } from './live-credentials.mjs';
 import { parseArchiveDate, seoulDay } from './archive-date.mjs';
 import { createBriefingHandler } from './briefing-subscriptions.mjs';
 import { createAccounts } from './accounts.mjs';
+import { createAdmin } from './admin.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(directory, 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+// Everything except the entry page and signing in or out needs a signed-in member.
+const openApi = new Set(['/api/account/session', '/api/account/logout', '/api/account/google/start', '/api/account/google/callback']);
+const memberPages = new Set(['/index.html', '/briefing.html', '/admin.html', '/my.html']);
 
 function send(req, res, status, type, content, headers = {}) {
   res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff',
@@ -32,13 +36,14 @@ function send(req, res, status, type, content, headers = {}) {
 }
 
 export function createDashboard({ archive, hosted = false, localTopics, readArchiveBriefing = hosted,
-  readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper() }) {
+  readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper(),
+  accounts = createAccounts({hosted}), adminStorage }) {
   const refreshInterval = 15 * 60_000;
   const localPages = new WeakMap();
   const pendingTopicReads = new Map();
   const topicHistory = new Map();
   const discoveryCache = new Map();
-  const accounts = createAccounts({hosted});
+  const handleAdmin = createAdmin({accounts, archive, hosted, ...(adminStorage && {storage:adminStorage})});
   const handleBriefing = createBriefingHandler({
     hosted,
     readAccount: accounts.session,
@@ -161,6 +166,13 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
   return async function handleDashboard(req, res) {
     try {
       const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/') && !openApi.has(url.pathname)) {
+        let viewer;
+        try { viewer = await accounts.member(req); }
+        catch { return send(req, res, 503, 'application/json; charset=utf-8', JSON.stringify({error:'unavailable'}), {'Cache-Control':'no-store'}); }
+        if (!viewer) return send(req, res, 401, 'application/json; charset=utf-8', JSON.stringify({error:'signed_out'}), {'Cache-Control':'no-store'});
+      }
+      if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(req,res,url);
       if (url.pathname.startsWith('/api/account/')) return await accounts.handle(req,res,url);
       if (['/api/briefing/subscription','/api/briefing/options','/api/briefing/edition','/api/briefing/issues'].includes(url.pathname))
         return await handleBriefing(req,res,url);
@@ -197,9 +209,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
             country:await localPages.get(source)(options)};
         }
         const headers = {'Cache-Control':'private, no-cache'};
-        const ttl = Math.min(60,Math.floor((Date.parse(result.validUntil) - Date.now())/1000));
-        if (hosted && ttl > 0 && !options.term && !options.filters.subscribers && !options.filters.withSubscribers)
-          headers['Vercel-CDN-Cache-Control'] = 'public, s-maxage=' + ttl;
+        // Charts are for signed-in members, so no shared cache may keep a copy.
         return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(result),headers);
       }
       if (pathname === '/api/rankings/related') {
@@ -228,6 +238,26 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         page = '/index.html';
       } else if (pathname === '/briefing' || pathname === '/briefing/') {
         page = '/briefing.html';
+      } else if (pathname === '/admin' || pathname === '/admin/') {
+        page = '/admin.html';
+      } else if (pathname === '/my' || pathname === '/my/') {
+        page = '/my.html';
+      }
+      if (memberPages.has(page)) {
+        let viewer;
+        try { viewer = await accounts.member(req); }
+        catch { return send(req, res, 503, 'text/plain', http.STATUS_CODES[503], {'Cache-Control':'no-store'}); }
+        if (!viewer) {
+          // The entry page signs the visitor in and then opens the page they asked for.
+          const entry = new URLSearchParams();
+          const reason = url.searchParams.get('googleError');
+          if (reason) entry.set('googleError', reason);
+          url.searchParams.delete('googleError');
+          entry.set('next', (pathname === '/' ? '/studio' : url.pathname) + url.search);
+          res.writeHead(303, {Location:'/?' + entry, 'Cache-Control':'no-store'});
+          return res.end();
+        }
+        if (page === '/admin.html' && viewer.isAdmin !== true) return send(req, res, 404, 'text/plain', 'Not found', {'Cache-Control':'no-store'});
       }
       const file = path.resolve(publicDir, '.' + page);
       const type = types[path.extname(file)];
@@ -235,7 +265,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       const content = file === path.join(publicDir, 'index.html')
         ? renderStudio(await readFile(file, 'utf8'))
         : await readFile(file);
-      return send(req, res, 200, type, content, { 'Cache-Control': 'no-cache' });
+      return send(req, res, 200, type, content, { 'Cache-Control': memberPages.has(page) ? 'private, no-store' : 'no-cache' });
     } catch (error) {
       const errors = {rankings_unavailable:503,rankings_expired:503,archive_not_found:404,invalid_date:400,
         invalid_country:400,invalid_page:400,invalid_filters:400,chart_changed:409,missing_credentials:503,

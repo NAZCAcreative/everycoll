@@ -112,6 +112,8 @@ h1 em { color: var(--lime); font-style: normal; }
   border-block: .22em solid transparent;
   border-left: .36em solid var(--lime);
 }
+.hero-copy .entry-note { margin-top: 14px; font-size: .92rem; line-height: 1.6; color: #e6d08a; }
+.entry-note[hidden] { display: none; }
 .enter:hover { background: #e2ff88; }
 .enter:focus-visible { outline: 3px solid white; outline-offset: 5px; }
 .art {

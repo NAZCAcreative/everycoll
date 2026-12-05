@@ -84,10 +84,7 @@ export function createBriefingHandler({storage=briefingStorage, readEdition,
         if (p.getAll('country').length !== 1 || !countries.has(country)) throw failure('country');
         if (p.getAll('topic').length !== 1 || !topics.has(topic)) throw failure('topics');
         const chart = await edition({country,topic,date:parseArchiveDate(p)},true);
-        const ttl = Math.min(60,Math.floor((Date.parse(chart.validUntil)-now())/1000));
-        const headers = hosted && chart.status === 'succeeded' && ttl > 0
-          ? {'Vercel-CDN-Cache-Control':'public, s-maxage='+ttl} : {};
-        return respond(res,200,{countries:options.countries,videoTopics:options.topics,chart},headers);
+        return respond(res,200,{countries:options.countries,videoTopics:options.topics,chart});
       }
       if (method !== 'GET') {
         if (!sameOrigin(req,expectedOrigin)) return respond(res,403,{error:'origin'});

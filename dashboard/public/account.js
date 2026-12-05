@@ -40,7 +40,7 @@ window.EverycollAccount = (() => {
     unavailable: '계정 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   };
   let user = null, known = false, version = 0, inFlight, busy = false, mode;
-  let googleSignIn = false;
+  let googleSignIn = false, leaving = false;
   let channel;
   try { channel = new BroadcastChannel('everycoll-account'); } catch {}
 
@@ -73,10 +73,27 @@ window.EverycollAccount = (() => {
     const changed = user?.id !== next?.id || known !== confirmed;
     user = next; known = confirmed;
     for (const el of openers) el.textContent = user ? '내 계정' : '로그인';
+    showAdminLink();
+    // These pages are for signed-in members; a confirmed sign-out returns to the entry page.
+    if (confirmed && !user && !leaving) {
+      leaving = true;
+      location.replace('/?' + new URLSearchParams({next:location.pathname + location.search}));
+    }
     if (changed) {
       if (dialog.open && !busy) displayState();
       window.dispatchEvent(new CustomEvent('everycoll-account-change', {detail:{user, known}}));
     }
+  }
+  function showAdminLink() {
+    const nav = document.querySelector('.brief-nav');
+    let link = nav?.querySelector('[data-admin-link]');
+    if (!nav || Boolean(link) === (user?.admin === true)) return;
+    if (link) return link.remove();
+    link = document.createElement('a');
+    link.href = '/admin';
+    link.dataset.adminLink = '';
+    link.textContent = '관리자';
+    nav.append(link);
   }
   async function api(path, method = 'GET', body, actor) {
     const headers = {};
@@ -144,8 +161,10 @@ window.EverycollAccount = (() => {
     try {
       const result = await api('logout', 'POST', undefined, user?.id);
       ++version; inFlight = null;
+      leaving = true;
       apply(result.user, true); announce();
       dialog.close();
+      location.assign('/');
     } catch (error) {
       if (error.code === 'different_account') { await sync(); displayState(); }
       showError(messages[error.code] || messages.unavailable);

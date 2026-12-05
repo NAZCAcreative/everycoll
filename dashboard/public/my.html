@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10120f">
+    <meta name="robots" content="noindex">
+    <title>Everycoll · 내 페이지</title>
+    <link rel="stylesheet" href="/briefing.css">
+    <link rel="stylesheet" href="/candidates.css">
+    <link rel="stylesheet" href="/account.css">
+    <link rel="stylesheet" href="/my.css">
+    <script src="/account.js" defer></script>
+    <script src="/candidates.js" defer></script>
+    <script src="/my.js" defer></script>
+  </head>
+  <body class="brief-home my-page">
+    <a class="brief-skip" href="#my">내 페이지 본문으로 이동</a>
+    <header class="brief-header">
+      <div class="brief-width header-inner">
+        <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
+        <nav class="brief-nav" aria-label="주 메뉴"><a href="/my" aria-current="page">내 페이지</a><a href="/briefing">브리핑</a><a href="/studio">차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
+        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">내 계정</button></div>
+      </div>
+    </header>
+    <main id="my" class="brief-width my-main" tabindex="-1">
+      <div class="my-title">
+        <div>
+          <h1>내 페이지</h1>
+          <p id="mySummary" class="my-summary" role="status">불러오는 중…</p>
+        </div>
+        <button type="button" id="editInterests" class="my-button" aria-controls="interestForm" aria-expanded="false" hidden>관심 설정</button>
+      </div>
+
+      <form id="interestForm" class="my-form" aria-labelledby="interestTitle" hidden>
+        <h2 id="interestTitle">관심 설정</h2>
+        <p class="my-note">고른 국가와 분야, 키워드만 이 페이지에 모아 보여줍니다.</p>
+        <fieldset>
+          <legend>국가 <small>최대 3개 · 처음 고른 국가가 먼저 열립니다</small></legend>
+          <div id="countryChoices" class="my-choices"></div>
+        </fieldset>
+        <fieldset>
+          <legend>분야 <small>최대 5개</small></legend>
+          <div id="topicChoices" class="my-choices"></div>
+        </fieldset>
+        <label for="termInput" class="my-label">추적 키워드 <small>선택 · 쉼표로 구분 · 최대 10개</small></label>
+        <input id="termInput" type="text" maxlength="440" autocomplete="off" placeholder="예: 먹방, 브이로그">
+        <p id="interestError" class="my-error" role="alert" hidden></p>
+        <div class="my-form-actions">
+          <button type="button" id="cancelInterests" class="my-button" hidden>취소</button>
+          <button type="submit" class="my-button my-primary">저장</button>
+        </div>
+      </form>
+
+      <div id="myFeed" hidden>
+        <div id="countryTabs" class="my-tabs" role="group" aria-label="관심 국가"></div>
+        <section aria-labelledby="topicsTitle">
+          <div class="my-section-head">
+            <h2 id="topicsTitle">내 분야</h2>
+            <p id="topicsDate" class="my-note"></p>
+          </div>
+          <div id="topicCards" class="my-cards"></div>
+        </section>
+        <section id="termSection" aria-labelledby="termsTitle" hidden>
+          <div class="my-section-head">
+            <h2 id="termsTitle">내 키워드가 뜬 영상</h2>
+            <p id="termsDate" class="my-note"></p>
+          </div>
+          <div id="termLists" class="my-terms"></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

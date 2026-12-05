@@ -1,0 +1,51 @@
+.admin-main { padding-block: clamp(28px, 4vw, 56px) 80px; }
+.admin-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.admin-main h1 { margin: 0; font-size: clamp(1.9rem, 3.2vw, 3rem); font-weight: 800; letter-spacing: -.07em; line-height: 1.15; }
+.admin-main h2 { margin: 0 0 14px; font-size: 1.3rem; font-weight: 800; letter-spacing: -.05em; }
+.admin-main h3 { margin: 28px 0 4px; font-size: .95rem; font-weight: 750; }
+.admin-main section { margin-top: clamp(30px, 4vw, 52px); padding-top: 22px; border-top: 1px solid #aeb6a2; }
+.admin-status { min-height: 1.5em; margin: 8px 0 0; color: #56604c; font-size: .88rem; }
+.admin-status.error { color: #8e3029; font-weight: 650; }
+.admin-note { margin: 0 0 10px; color: #56604c; font-size: .84rem; }
+
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 0; }
+.admin-tiles div { padding: 14px 16px 15px; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; }
+.admin-tiles dt { color: #56604c; font-size: .8rem; font-weight: 650; }
+.admin-tiles dd { margin: 5px 0 0; color: var(--brief-dark); font-size: 1.5rem; font-weight: 800; letter-spacing: -.045em; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-tiles dd small { display: block; margin-top: 3px; color: #56604c; font-size: .76rem; font-weight: 500; letter-spacing: 0; }
+
+.admin-scroll { overflow-x: auto; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; }
+.admin-main table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.admin-main :is(th, td) { padding: 10px 14px; text-align: left; white-space: nowrap; border-bottom: 1px solid #dfe2d5; }
+.admin-main th { color: #56604c; font-size: .78rem; font-weight: 700; }
+.admin-main tbody tr:last-child td { border-bottom: 0; }
+.admin-main .num { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-main td.empty { padding: 22px 14px; color: #56604c; text-align: center; }
+.admin-id { display: block; color: #6a7361; font: .72rem/1.4 ui-monospace, Consolas, monospace; }
+
+/* A state is always named in words; the mark only repeats it. */
+.admin-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.admin-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #8a927e; }
+.admin-state.good::before { background: #3f7d2c; }
+.admin-state.warn::before { border-radius: 1px; background: #a86a12; transform: rotate(45deg); }
+.admin-state.bad::before { border-radius: 1px; background: #a3362d; }
+
+.admin-button { min-height: 36px; padding: 6px 14px; border: 1px solid #8a967b; border-radius: 7px; background: transparent; color: #25301d; font-size: .84rem; font-weight: 700; }
+.admin-button:hover:enabled { background: #e6e9da; }
+.admin-button:disabled { opacity: .55; cursor: wait; }
+.admin-button.admin-primary { border-color: #25351c; background: #25351c; color: #f1ffd9; }
+.admin-button.admin-primary:hover:enabled { background: #34482a; }
+.admin-actions { display: flex; gap: 6px; }
+.admin-actions .admin-button { min-height: 30px; padding: 3px 10px; font-size: .78rem; }
+#memberMore { margin-top: 12px; }
+
+.admin-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.admin-search label { color: #56604c; font-size: .84rem; font-weight: 650; }
+.admin-search input { flex: 0 1 260px; min-height: 36px; padding: 6px 10px; border: 1px solid #b7beac; border-radius: 7px; background: #f8f9f1; color: #293023; font: inherit; font-size: .88rem; }
+
+dialog.admin-confirm { width: min(400px, calc(100% - 24px)); padding: 24px; border: 1px solid #8a967b; border-radius: 14px; background: #f5f5eb; color: #192016; font: .95rem/1.55 var(--brief-type); }
+.admin-confirm::backdrop { background: rgb(12 18 11 / .7); }
+.admin-confirm h2 { margin: 0; font-size: 1.2rem; letter-spacing: -.04em; }
+.admin-confirm p { margin: 10px 0 20px; color: #46523e; }
+.admin-confirm div { display: flex; justify-content: flex-end; gap: 8px; }
+.admin-confirm button { font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; }

@@ -24,7 +24,7 @@ test('account sessions and private candidates use the migrated database', async 
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create schema everycoll;');
-  for (const name of ['20261130012000_everycoll_accounts.sql','20261204000000_everycoll_google_login.sql'])
+  for (const name of ['20261130012000_everycoll_accounts.sql','20261204000000_everycoll_google_login.sql','20261205000000_everycoll_admin.sql'])
     await db.exec(await readFile(new URL('../supabase/migrations/'+name, import.meta.url),'utf8'));
   const storage = async (op, hash, data) => (await db.query('select everycoll.account_access($1,$2,$3::jsonb) as result',
     [op,hash,JSON.stringify(data)])).rows[0].result;
@@ -76,6 +76,29 @@ test('account sessions and private candidates use the migrated database', async 
     assert.equal((await call('candidates','PATCH',{...owner,body:{...one,note:'old'}})).json.changed,0);
   });
 
+  await t.test('each member keeps their own countries, topics and watched terms', async () => {
+    const owner = {cookie:first.cookie,actor:first.json.user.id};
+    const other = {cookie:second.cookie,actor:second.json.user.id};
+    assert.equal((await call('interests','GET')).status,401);
+    assert.deepEqual((await call('interests','GET',owner)).json,{interests:null});
+    const choice = {countries:['JP','KR'],topics:['travel','music'],terms:[' 먹방 ','브이로그','먹방']};
+    assert.equal((await call('interests','PUT',{...owner,body:choice})).json.changed,1);
+    const kept = {countries:['JP','KR'],topics:['travel','music'],terms:['먹방','브이로그']};
+    assert.deepEqual((await call('interests','GET',{...owner,cookie:alternateSession.cookie})).json,{interests:kept});
+    assert.deepEqual((await call('interests','GET',other)).json,{interests:null});
+    assert.equal((await call('interests','PUT',{...owner,body:{countries:['US'],topics:['gaming']}})).status,200);
+    assert.deepEqual((await call('interests','GET',owner)).json,{interests:{countries:['US'],topics:['gaming'],terms:[]}});
+    for (const body of [{countries:[],topics:['music']}, {countries:['KR','US','JP','IN'],topics:['music']},
+      {countries:['KR','KR'],topics:['music']}, {countries:['ZZ'],topics:['music']}, {countries:['KR'],topics:['unknown']},
+      {countries:['KR'],topics:['music','gaming','travel','education','sports','film']}, {countries:['KR'],topics:['music'],terms:['!!']},
+      {countries:['KR'],topics:['music'],terms:['a'.repeat(41)]}, {countries:['KR'],topics:['music'],terms:Array.from({length:11},(_, i) => 'k'+i)},
+      {countries:'KR',topics:['music']}, null]) {
+      assert.equal((await call('interests','PUT',{...owner,body})).status,400,JSON.stringify(body));
+    }
+    assert.equal((await call('interests','PUT',{...other,actor:owner.actor,body:choice})).status,409);
+    assert.equal((await call('interests','PUT',{...owner,body:choice,origin:'https://different.test'})).status,403);
+    assert.deepEqual((await call('interests','GET',owner)).json.interests.countries,['US']);
+  });
   await t.test('briefing preferences follow the signed-in account and preserve the original guest subscription', async () => {
     const records = new Map();
     const briefing = createBriefingHandler({readAccount:accounts.session, publicOrigin:base, storage:async (action,handle,data) => {

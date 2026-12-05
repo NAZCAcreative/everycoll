@@ -91,7 +91,7 @@ test('Google sign-in completes the code flow and opens the original dashboard wi
   assert.equal(params.get('client_id'),clientId);
   assert.equal(params.get('response_type'),'code');
   assert.equal(params.get('redirect_uri'),origin+callbackPath);
-  assert.deepEqual(params.get('scope').split(' ').sort(),['openid','profile']);
+  assert.deepEqual(params.get('scope').split(' ').sort(),['email','openid','profile']);
   assert.ok(params.get('state'));
   assert.ok(params.get('nonce'));
   assert.equal(params.get('code_challenge_method'),'S256');
@@ -110,6 +110,7 @@ test('Google sign-in completes the code flow and opens the original dashboard wi
   assert.equal(challenge,params.get('code_challenge'));
   assert.equal(app.logins.length,1);
   assert.equal(app.logins[0].subject,subject);
+  assert.ok(!Object.hasOwn(app.logins[0],'admin'));
   const session = response.cookies.find(cookie => cookie.startsWith('everycoll_session='));
   assert.ok(session);
   const cleared = response.cookies.find(cookie => cookie.startsWith(flow.cookie.split('=')[0]+'='));
@@ -146,10 +147,12 @@ test('Google sign-in keeps an external return address off the redirect', async (
   assert.equal(response.location.href,origin+'/studio');
 });
 
-test('signing in from the briefing home returns to the home page', async () => {
+test('signing in from the entry page opens the member page it was guarding', async () => {
   const app = fixture();
-  const flow = await app.start('/#login');
-  assert.equal((await app.callback(flow)).location.href, origin+'/');
+  assert.equal((await app.callback(await app.start('/#login'))).location.href, origin+'/studio');
+  const flow = await app.start('/?next=' + encodeURIComponent('/admin'));
+  assert.equal((await app.callback(flow)).location.href, origin+'/admin');
+  assert.equal((await app.callback(await app.start('/my'))).location.href, origin+'/my');
 });
 
 test('Google sign-in stays disabled without credentials and on an unconfigured host', async () => {
@@ -191,4 +194,44 @@ test('Google sign-in requires the original browser flow and the validated Google
       assert.ok(!response.cookies.some(value => value.startsWith('everycoll_session=')));
     });
   }
+});
+
+test('only a Google-verified address on the administrator list signs in as an administrator', async () => {
+  for (const [claims, expected] of [[{email:'Owner@Example.test',email_verified:true},true],
+    [{email:'owner@example.test',email_verified:false},false], [{email:'other@example.test',email_verified:true},false], [{},false]]) {
+    const {state, fetchImpl} = provider();
+    const logins = [];
+    const accounts = createAccounts({publicOrigin:origin, adminEmails:' owner@example.test, second@example.test ',
+      google:{clientId,clientSecret,fetch:fetchImpl}, storage:async (action, token, fields) => { logins.push(fields); return owner; }});
+    const call = async (path, cookie) => {
+      const url = new URL(path, origin), result = {};
+      await accounts.handle({url:url.pathname+url.search, method:'GET', headers:{host:url.host,cookie}, socket:{encrypted:true}},
+        {writeHead(status, headers) { Object.assign(result, {location:new URL(headers.Location,origin), cookies:[headers['Set-Cookie']].flat()}); }, end() {}}, url);
+      return result;
+    };
+    const started = await call('/api/account/google/start');
+    state.authorization = started.location.searchParams;
+    state.claims = claims;
+    await call(callbackPath+'?'+new URLSearchParams({code:'code',state:state.authorization.get('state')}), started.cookies[0].split(';')[0]);
+    assert.equal(logins.length, 1);
+    assert.equal(logins[0].admin, expected);
+    assert.ok(!JSON.stringify(logins[0]).includes('example.test'));
+  }
+});
+
+test('a blocked member returns to the entry page with the reason', async () => {
+  const {state, fetchImpl} = provider();
+  const accounts = createAccounts({publicOrigin:origin, google:{clientId,clientSecret,fetch:fetchImpl},
+    storage:async () => ({error:'blocked'})});
+  const call = async (path, cookie) => {
+    const url = new URL(path, origin), result = {};
+    await accounts.handle({url:url.pathname+url.search, method:'GET', headers:{host:url.host,cookie}, socket:{encrypted:true}},
+      {writeHead(status, headers) { Object.assign(result, {location:new URL(headers.Location,origin), cookies:[headers['Set-Cookie']].flat()}); }, end() {}}, url);
+    return result;
+  };
+  const started = await call('/api/account/google/start');
+  state.authorization = started.location.searchParams;
+  const done = await call(callbackPath+'?'+new URLSearchParams({code:'code',state:state.authorization.get('state')}), started.cookies[0].split(';')[0]);
+  assert.equal(done.location.searchParams.get('googleError'), 'blocked');
+  assert.ok(!done.cookies.some(cookie => cookie?.startsWith('everycoll_session=')));
 });

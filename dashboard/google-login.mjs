@@ -13,7 +13,9 @@ const googleServer = {
 function returnPage(value) {
   if (!value?.startsWith('/') || value.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(value) || Buffer.byteLength(value) > 1200) return '/studio';
   const url = new URL(value, 'https://everycoll.invalid');
-  if (!['/', '/studio', '/studio/', '/briefing', '/briefing/', '/briefing.html', '/index.html'].includes(url.pathname)) return '/studio';
+  if (!['/', '/studio', '/studio/', '/briefing', '/briefing/', '/briefing.html', '/index.html', '/admin', '/admin/', '/my', '/my/'].includes(url.pathname)) return '/studio';
+  // A sign-in that started from the entry page opens the page it was guarding.
+  if (url.pathname === '/') return returnPage(url.searchParams.get('next'));
   if (url.searchParams.has('googleError')) url.searchParams.delete('googleError');
   if (url.hash === '#login') url.hash = '';
   const path = url.pathname + url.search + url.hash;
@@ -83,7 +85,7 @@ export function createGoogleLogin({ clientId = process.env.EVERYCOLL_GOOGLE_CLIE
     if (start) {
       const flow = { state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier(),
         expires: now() + lifetime * 1000, destination, previousToken, redirectUri };
-      const authUrl = oidc.buildAuthorizationUrl(config, { response_type: 'code', scope: 'openid profile',
+      const authUrl = oidc.buildAuthorizationUrl(config, { response_type: 'code', scope: 'openid email profile',
         redirect_uri: redirectUri, state: flow.state, nonce: flow.nonce, prompt: 'select_account',
         code_challenge: await oidc.calculatePKCECodeChallenge(flow.verifier), code_challenge_method: 'S256' });
       const encoded = Buffer.from(JSON.stringify(flow)).toString('base64url');
@@ -103,24 +105,27 @@ export function createGoogleLogin({ clientId = process.env.EVERYCOLL_GOOGLE_CLIE
       if (reason !== 'access_denied') console.error('Google sign-in failed', /^[a-z_]{1,40}$/.test(reason) ? 'provider_' + reason : 'provider_error');
       return failure(res, destination, url.searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed', clear);
     }
-    let subject;
+    let subject, email = null;
     try {
       const tokens = await oidc.authorizationCodeGrant(config, new URL(redirectUri + url.search), {
         pkceCodeVerifier: flow.verifier, expectedState: flow.state, expectedNonce: flow.nonce, idTokenExpected: true,
       });
-      subject = tokens.claims()?.sub;
+      const claims = tokens.claims();
+      subject = claims?.sub;
       if (typeof subject !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(subject)) throw new Error('Invalid subject');
+      // Only an address Google has verified can match the administrator list.
+      if (claims.email_verified === true && typeof claims.email === 'string') email = claims.email.trim().toLowerCase();
     } catch (error) {
       const reason = [error.error, error.code, error.name].find(value => /^[\w-]{1,60}$/.test(value ?? ''));
       console.error('Google sign-in failed', reason ?? 'token_exchange');
       return failure(res, destination, 'failed', clear);
     }
     try {
-      const sessionCookie = await signIn(subject);
+      const sessionCookie = await signIn(subject, email);
       redirect(res, destination, [clear, sessionCookie]);
     } catch (error) {
       console.error('Google sign-in storage failed', /^[\w-]{1,60}$/.test(error.code ?? '') ? error.code : 'unavailable');
-      failure(res, destination, 'unavailable', clear);
+      failure(res, destination, error.code === 'blocked' ? 'blocked' : 'unavailable', clear);
     }
   }
   function rateLimited(res, url) {

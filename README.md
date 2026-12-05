@@ -12,9 +12,13 @@ Google의 국가별 급상승 검색 RSS는 3시간마다 읽어 저장된 현�
 
 10개국 영상 순위는 업로더의 YouTube 채널 등록 국가가 선택한 국가와 일치하는 영상만 집계한다. 국가·분야 인기 차트에도 같은 기준을 적용한다. 채널이 국가를 공개하지 않으면 국가별 순위에서 제외한다. **한국과 미국은 각각 하루 최대 10,000편**, 나머지 8개국은 각각 최대 1,000편이다. 한국과 미국은 현지 채널의 최근 28일 공개 업로드까지 합쳐 같은 날 확인한 누적 조회수로 정렬한다. 두 나라의 Hostinger 타이머는 한국시간 09:35에 수집하고 13:35와 18:35에 각국의 미완료 회차를 이어간다. [국가별 순위 배포 방법](docs/hostinger.md#한국미국-일일-영상-각-10000편)
 
-첫 화면의 **들어가기**를 누르면 [차트 스튜디오](http://localhost:3008/studio)가 열린다. [브리핑](http://localhost:3008/briefing)에서는 국가와 분야를 골라 실제 상위 키워드와 원본 영상 미리보기를 확인하고 이메일 브리핑을 신청할 수 있다. 계정으로 신청한 구독은 로그인한 기기에서, 비회원으로 신청한 구독은 신청한 브라우저의 비회원 상태에서 관리한다.
+차트 스튜디오와 브리핑, 모든 데이터 조회는 로그인한 회원만 이용할 수 있다. 첫 화면의 **Google 계정으로 시작하기**를 눌러 로그인하면 [내 페이지](http://localhost:3008/my)가 열리고, 로그인하지 않은 채 다른 주소를 열면 첫 화면으로 돌아온다. [브리핑](http://localhost:3008/briefing)에서는 국가와 분야를 골라 실제 상위 키워드와 원본 영상 미리보기를 확인하고 이메일 브리핑을 신청할 수 있다. 계정으로 신청한 구독은 로그인한 기기에서, 비회원으로 신청한 구독은 신청한 브라우저의 비회원 상태에서 관리한다.
 
-계정은 Google 로그인만 지원한다. 브리핑과 스튜디오의 **로그인 → Google 계정으로 계속하기**를 누르면 처음에는 계정이 만들어지고 이후에는 같은 계정이 열린다. 아이디·비밀번호 가입과 로그인은 제공하지 않는다. [로그인 화면](http://localhost:3008/briefing#login)
+계정은 Google 로그인만 지원한다. 처음 로그인하면 계정이 만들어지고 이후에는 같은 계정이 열린다. 아이디·비밀번호 가입과 로그인은 제공하지 않는다.
+
+[내 페이지](http://localhost:3008/my)에서는 관심 국가(최대 3개)와 분야(최대 5개), 추적 키워드(최대 10개)를 저장한다. 저장한 뒤에는 고른 국가의 분야별 상위 키워드와 근거 영상, 추적 키워드가 제목·채널·키워드에 들어간 순위 영상만 모아 보여주며 각 영상을 바로 후보함에 담을 수 있다. 처음 고른 국가가 먼저 열린다.
+
+관리자는 [관리자 화면](http://localhost:3008/admin)에서 회원 수와 최근 로그인, 수집 실행 결과와 국가별 일일 점검을 확인하고 회원을 모든 기기에서 로그아웃하거나 차단할 수 있다. 관리자는 서버의 `EVERYCOLL_ADMIN_EMAILS`에 적은 Google 주소로 정하며, Google이 확인한 주소가 목록에 있으면 로그인할 때 권한이 부여되고 목록에서 빠지면 다음 로그인 때 회수된다. 주소는 로그인 순간에만 대조하고 저장하지 않는다.
 
 차트 스튜디오는 **동영상** 탭으로 열린다. 영상 순위에서 **전체**는 선택한 국가·회차의 고유 영상을 합산하고, **동영상**과 **쇼츠**는 각 형식에서 1위부터 집계한다. 수집 시점의 누적 조회수가 많은 순서이며, 동률은 수집 순번으로 정한다. 조회수가 미제공된 영상은 목록 끝에 표시한다. 형식 근거가 부족한 영상은 전체에 포함하며 **형식 미확인** 탭에서도 확인할 수 있다.
 
@@ -28,10 +32,10 @@ Google의 국가별 급상승 검색 RSS는 3시간마다 읽어 저장된 현�
 
 ### Google 로그인 설정
 
-1. 계정 데이터베이스에 [Google 로그인 마이그레이션](supabase/migrations/20261204000000_everycoll_google_login.sql)을 적용한다.
+1. 계정 데이터베이스에 [Google 로그인 마이그레이션](supabase/migrations/20261204000000_everycoll_google_login.sql)과 [관리자 마이그레이션](supabase/migrations/20261205000000_everycoll_admin.sql)을 차례로 적용한다. 관리자 마이그레이션은 `everycoll_dashboard` 역할이 있으면 `everycoll.admin_access(text,text,jsonb)` 실행 권한도 부여한다.
 2. Google Auth Platform에서 앱의 브랜드와 대상을 설정하고 **웹 애플리케이션** 유형의 OAuth 클라이언트를 만든다. 승인된 리디렉션 URI에 서비스의 HTTPS 주소 뒤에 `/api/account/google/callback`을 붙여 등록한다. 로컬 테스트용 URI는 `http://localhost:3008/api/account/google/callback`이다. [Google 설정 안내](https://developers.google.com/identity/openid-connect/openid-connect#settingup)
-3. 대시보드 서버에 `EVERYCOLL_GOOGLE_CLIENT_ID`, `EVERYCOLL_GOOGLE_CLIENT_SECRET`, `EVERYCOLL_PUBLIC_ORIGIN`을 설정한다. 마지막 값은 서비스의 기본 주소다(로컬은 `http://localhost:3008`). 로컬에서는 `.env.local`에 입력하고 `npm run dashboard`로 시작한다. Vercel에서는 환경 변수를 설정한 뒤 다시 배포한다.
-4. 브리핑이나 차트 스튜디오의 **로그인 → Google 계정으로 계속하기**를 누른다. 처음 로그인하면 Google 계정 전용 Everycoll 계정이 생성된다. 이후 같은 Google 계정으로 로그인하면 해당 계정의 후보함과 브리핑이 열린다.
+3. 대시보드 서버에 `EVERYCOLL_GOOGLE_CLIENT_ID`, `EVERYCOLL_GOOGLE_CLIENT_SECRET`, `EVERYCOLL_PUBLIC_ORIGIN`을 설정한다. 마지막 값은 서비스의 기본 주소다(로컬은 `http://localhost:3008`). 관리자로 쓸 Google 주소는 `EVERYCOLL_ADMIN_EMAILS`에 쉼표로 구분해 적는다. 로컬에서는 `.env.local`에 입력하고 `npm run dashboard`로 시작한다. Vercel에서는 환경 변수를 설정한 뒤 다시 배포한다.
+4. 첫 화면의 **Google 계정으로 시작하기**를 누른다. 처음 로그인하면 Google 계정 전용 Everycoll 계정이 생성된다. 이후 같은 Google 계정으로 로그인하면 해당 계정의 후보함과 브리핑이 열린다.
 
 스튜디오의 **확인된 영상 전체**는 선택한 국가·날짜·분야에서 국가 근거, 분야 근거, 조회수와 일반 영상 형식을 확인한 고유 영상을 50편씩 보여준다. 여행은 영상 자체의 여행 근거와 채널 등록 국가도 확인한다. 대표 순위와 발행 키워드는 별도 탭에서 볼 수 있다. 브리핑에서 키워드가 보류된 분야는 확인된 영상이 있을 때 최대 3편을 미리 보여준다. [한국 분야별 영상](http://localhost:3008/studio?view=topics&country=KR&topic=travel&list=verified&format=video)
 

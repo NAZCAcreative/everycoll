@@ -13,8 +13,8 @@
   },
   "routes": [
     { "src": "^/$", "dest": "/api/dashboard?__everycollHome=1" },
-    { "src": "^/studio/?$", "dest": "/index.html" },
-    { "src": "^/briefing/?$", "dest": "/briefing.html" },
+    { "src": "^/(studio|briefing|admin|my)/?$", "dest": "/api/dashboard?__everycollPage=$1" },
+    { "src": "^/((?:index|briefing|admin|my|landing)\\.html)$", "dest": "/api/dashboard?__everycollPage=$1" },
     { "src": "^/api/(.+)$", "dest": "/api/dashboard?__everycollRoute=$1" },
     { "handle": "filesystem" }
   ]

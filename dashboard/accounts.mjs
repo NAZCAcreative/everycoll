@@ -2,20 +2,21 @@ import { createHash, randomBytes } from 'node:crypto';
 import { privateStore } from './private-store.mjs';
 import { createGoogleLogin } from './google-login.mjs';
 import { clientAddress, readInput, requestError, respond, sameOrigin } from './private-http.mjs';
+import { catalog } from './chart.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 const sessionName = 'everycoll_session';
 const sessionSeconds = 30 * 86400;
 const videoId = /^[A-Za-z0-9_-]{11}$/;
 const status = { invalid_request:400, invalid_entry:400, too_large:413,
-  signed_out:401, different_account:409, rate_limit:429 };
+  signed_out:401, different_account:409, rate_limit:429, blocked:403 };
 
 function cookieHash(req) {
   const value = (req.headers.cookie || '').split(';').map(part => part.trim())
     .find(part => part.startsWith(sessionName+'='))?.slice(sessionName.length+1);
   return /^[\w-]{43}$/.test(value || '') ? hash(value) : null;
 }
-function publicUser(row) { return row ? { id:row.id, username:row.username } : null; }
+function publicUser(row) { return row ? { id:row.id, username:row.username, ...(row.isAdmin === true && {admin:true}) } : null; }
 function changes(data, edit = false) {
   if (!videoId.test(typeof data.videoId === 'string' ? data.videoId : '')) throw requestError('invalid_entry');
   const result = {videoId:data.videoId};
@@ -31,6 +32,22 @@ function changes(data, edit = false) {
   if (!Object.hasOwn(result,'note') && !Object.hasOwn(result,'used')) throw requestError('invalid_entry');
   return result;
 }
+const countryCodes = new Set(catalog.countries.map(country => country.code));
+const topicIds = new Set(catalog.videoTopics.map(topic => topic.id));
+// A member's own page shows only these choices, in the order they were picked.
+function interests(data) {
+  const picked = (list, known, limit) => {
+    if (!Array.isArray(list) || !list.length || list.length > limit || new Set(list).size !== list.length ||
+      list.some(value => !known.has(value))) throw requestError('invalid_entry');
+    return list;
+  };
+  const terms = data.terms ?? [];
+  if (!Array.isArray(terms) || terms.length > 10 || terms.some(term => typeof term !== 'string' || !term.trim() ||
+    term.trim().length > 40 || !/[\p{L}\p{N}]/u.test(term) || /\p{Cc}/u.test(term))) throw requestError('invalid_entry');
+  const seen = new Set();
+  return {countries:picked(data.countries, countryCodes, 3), topics:picked(data.topics, topicIds, 5),
+    terms:terms.map(term => term.trim()).filter(term => !seen.has(term.toLowerCase()) && seen.add(term.toLowerCase()))};
+}
 function importEntries(entries) {
   if (!Array.isArray(entries) || !entries.length || entries.length > 50) throw requestError('invalid_entry');
   return entries.map(entry => {
@@ -41,7 +58,11 @@ function importEntries(entries) {
 }
 
 export function createAccounts({storage = (action, token, data) => privateStore('account',action,token,data),
-  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false, google} = {}) {
+  now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false, google,
+  adminEmails = process.env.EVERYCOLL_ADMIN_EMAILS} = {}) {
+  // Google-verified addresses that administer the service, separated by commas.
+  const admins = new Set((adminEmails || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
+  const members = new Map();
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
   const googleLogin = createGoogleLogin(google, {expectedOrigin, hosted, now});
   const attempts = new Map();
@@ -67,6 +88,21 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     if (!row?.id || !row.username || !row.briefingHandle) throw requestError('unavailable');
     return row;
   }
+  // Every guarded page and data request checks the session, so a confirmed
+  // member is reused for a minute. Signing out here ends the reuse at once.
+  async function member(req) {
+    const token = cookieHash(req);
+    if (!token) return null;
+    const known = members.get(token);
+    if (known && known.until > now()) return known.row;
+    members.delete(token);
+    const row = await session(req);
+    if (row) {
+      if (members.size >= 5000) members.delete(members.keys().next().value);
+      members.set(token, {row, until:now() + 60_000});
+    }
+    return row;
+  }
   function cookie(req, token='') {
     const secure = hosted || req.socket?.encrypted || expectedOrigin?.startsWith('https://');
     return {'Set-Cookie':sessionName+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+
@@ -81,7 +117,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     // Google is the only sign-in method; password accounts are no longer served.
     const methods = {session:['GET'],logout:['POST'],
       'google/start':['GET'],'google/callback':['GET'],
-      candidates:['GET','POST','PATCH','DELETE'],'candidates/import':['POST']};
+      candidates:['GET','POST','PATCH','DELETE'],'candidates/import':['POST'],interests:['GET','PUT']};
     const allowed = Object.hasOwn(methods,action) && methods[action];
     if (!allowed) return respond(res,404,{error:'not_found'});
     if (!allowed.includes(req.method)) return respond(res,405,{error:'method'},{Allow:allowed.join(', ')});
@@ -94,25 +130,36 @@ export function createAccounts({storage = (action, token, data) => privateStore(
       }
       if (action.startsWith('google/')) {
         take('ip/'+action+'/'+clientAddress(req, hosted), 75);
-        return await googleLogin.handle(req, res, url, oldToken, async subject => {
+        return await googleLogin.handle(req, res, url, oldToken, async (subject, email) => {
           const token = randomBytes(32).toString('base64url');
           const owner = checked(await storage('google_login', hash(token), {
             subject, previousToken:oldToken, briefingHandle:randomBytes(32).toString('hex'),
+            // Without a configured list the role stays as the database holds it.
+            ...(admins.size > 0 && {admin:Boolean(email) && admins.has(email)}),
           }));
+          if (oldToken) members.delete(oldToken);
           if (!owner.id || !owner.username) throw requestError('unavailable');
           return cookie(req, token)['Set-Cookie'];
         });
       }
       if (action === 'logout') {
-        if (oldToken) checked(await storage('logout',oldToken,{actor:req.headers['x-everycoll-account']}));
+        if (oldToken) {
+          checked(await storage('logout',oldToken,{actor:req.headers['x-everycoll-account']}));
+          members.delete(oldToken);
+        }
         return respond(res,200,{user:null},cookie(req));
       }
       if (!oldToken) throw requestError('signed_out');
       const actor = req.headers['x-everycoll-account'];
       if (typeof actor !== 'string' || !/^[0-9a-f-]{36}$/.test(actor)) throw requestError('different_account');
-      const op = action.endsWith('/import') ? 'import' : ({GET:'candidates',POST:'add',PATCH:'edit',DELETE:'remove'})[req.method];
+      const op = action === 'interests' ? (req.method === 'GET' ? 'interests' : 'save_interests') :
+        action.endsWith('/import') ? 'import' : ({GET:'candidates',POST:'add',PATCH:'edit',DELETE:'remove'})[req.method];
       let fields = {};
-      if (op !== 'candidates') {
+      if (op === 'save_interests') {
+        const data = await readInput(req);
+        if (!data || typeof data !== 'object') throw requestError('invalid_entry');
+        fields = {interests:interests(data)};
+      } else if (op !== 'candidates' && op !== 'interests') {
         const data = await readInput(req,op === 'import' ? 256*1024 : 64*1024);
         if (!data || typeof data !== 'object') throw requestError('invalid_entry');
         fields = op === 'import' ? {entries:importEntries(data.entries)} : changes(data,op==='edit');
@@ -125,5 +172,5 @@ export function createAccounts({storage = (action, token, data) => privateStore(
       return respond(res,status[code] || 503,{error:code},headers);
     }
   }
-  return {handle,session};
+  return {handle, session, member, token:cookieHash, forget:() => members.clear()};
 }

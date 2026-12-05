@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10120f">
+    <meta name="robots" content="noindex">
+    <title>Everycoll · 관리자</title>
+    <link rel="stylesheet" href="/briefing.css">
+    <link rel="stylesheet" href="/account.css">
+    <link rel="stylesheet" href="/admin.css">
+    <script src="/account.js" defer></script>
+    <script src="/admin.js" defer></script>
+  </head>
+  <body class="brief-home admin-page">
+    <a class="brief-skip" href="#admin">관리자 본문으로 이동</a>
+    <header class="brief-header">
+      <div class="brief-width header-inner">
+        <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
+        <nav class="brief-nav" aria-label="주 메뉴"><a href="/my">내 페이지</a><a href="/briefing">브리핑</a><a href="/studio">차트 스튜디오</a><a href="/admin" aria-current="page" data-admin-link>관리자</a></nav>
+        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">내 계정</button></div>
+      </div>
+    </header>
+    <main id="admin" class="brief-width admin-main" tabindex="-1">
+      <div class="admin-title">
+        <h1>관리자</h1>
+        <button type="button" id="adminRefresh" class="admin-button">새로고침</button>
+      </div>
+      <p id="adminStatus" class="admin-status" role="status">불러오는 중…</p>
+
+      <section aria-labelledby="membersSummaryTitle">
+        <h2 id="membersSummaryTitle">회원 현황</h2>
+        <dl id="memberTiles" class="admin-tiles"></dl>
+      </section>
+
+      <section aria-labelledby="collectionTitle">
+        <h2 id="collectionTitle">수집 현황</h2>
+        <dl id="collectionTiles" class="admin-tiles"></dl>
+        <h3 id="reviewTitle">국가별 일일 점검</h3>
+        <p id="reviewNote" class="admin-note"></p>
+        <div class="admin-scroll">
+          <table aria-labelledby="reviewTitle">
+            <thead><tr><th scope="col">국가</th><th scope="col" class="num">목표</th><th scope="col" class="num">확인된 영상</th><th scope="col" class="num">부족</th><th scope="col" class="num">채널</th><th scope="col" class="num">분야</th><th scope="col">상태</th></tr></thead>
+            <tbody id="reviewRows"></tbody>
+          </table>
+        </div>
+        <h3 id="failureTitle">최근 3일 수집 실패</h3>
+        <p id="failureNote" class="admin-note"></p>
+        <div class="admin-scroll" id="failureTable" hidden>
+          <table aria-labelledby="failureTitle">
+            <thead><tr><th scope="col">예정 시각</th><th scope="col">플랫폼</th><th scope="col">소스</th><th scope="col">국가</th><th scope="col">오류</th></tr></thead>
+            <tbody id="failureRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="membersTitle">
+        <h2 id="membersTitle">회원 관리</h2>
+        <form id="memberSearch" class="admin-search" role="search">
+          <label for="memberTerm">닉네임 또는 계정 ID</label>
+          <input id="memberTerm" type="search" maxlength="60" autocomplete="off">
+          <button type="submit" class="admin-button">검색</button>
+        </form>
+        <p id="memberNote" class="admin-note" role="status"></p>
+        <div class="admin-scroll">
+          <table aria-labelledby="membersTitle">
+            <thead><tr><th scope="col">닉네임</th><th scope="col">가입</th><th scope="col">최근 로그인</th><th scope="col" class="num">세션</th><th scope="col" class="num">후보</th><th scope="col">브리핑</th><th scope="col">상태</th><th scope="col">관리</th></tr></thead>
+            <tbody id="memberRows"></tbody>
+          </table>
+        </div>
+        <button type="button" id="memberMore" class="admin-button" hidden>더 보기</button>
+      </section>
+    </main>
+    <dialog id="adminConfirm" class="admin-confirm" aria-labelledby="adminConfirmTitle">
+      <h2 id="adminConfirmTitle"></h2>
+      <p id="adminConfirmText"></p>
+      <div><button type="button" class="admin-button" data-cancel>취소</button><button type="button" class="admin-button admin-primary" data-confirm></button></div>
+    </dialog>
+  </body>
+</html>
