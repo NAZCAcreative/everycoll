@@ -44,6 +44,16 @@ export async function pausedCountries(db) {
   return new Set(rows.map(row => row.code));
 }
 
+// The oldest waiting re-run request, or nothing when none waits or the setting does not exist yet.
+export async function retryRequest(db) {
+  const check = await db.query("select has_function_privilege(current_user, to_regprocedure('everycoll.collection_request(text,jsonb)'), 'EXECUTE') as ready");
+  if (!check.rows[0].ready) return null;
+  const { rows } = await db.query("select everycoll.collection_request('take', '{}'::jsonb) as request");
+  const id = rows[0].request?.id;
+  if (id == null) return null;
+  return { id, finish: result => db.query("select everycoll.collection_request('finish', $1::jsonb)", [JSON.stringify({ id, result })]) };
+}
+
 export async function claim(db, job, slot, days) {
   const { rows } = await db.query(`
     insert into everycoll.collection_runs as r

@@ -13,6 +13,8 @@
     different_account: '로그인한 계정이 바뀌었습니다. 새로고침해 주세요.',
     protected: '변경할 수 없습니다. 관리자 계정과 본인 계정은 바꿀 수 없고, 수집 국가는 하나 이상 남아야 합니다.',
     missing: '대상을 찾을 수 없습니다.',
+    busy: '이미 요청한 재실행이 진행 중입니다.',
+    invalid_request: '입력한 내용을 확인해 주세요. 공지를 표시하려면 내용이 있어야 합니다.',
     unavailable: '관리자 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.'
   };
   const countryNames = new Map();
@@ -67,6 +69,147 @@
   }
   const explain = error => Object.hasOwn(messages, error.code) ? messages[error.code] : messages.unavailable;
 
+  // Statistics and system figures are read when their tab is first opened.
+  const extra = {stats: {loaded: false, show: showStats}, system: {loaded: false, show: showSystem}};
+  let openName = 'overview';
+  async function loadExtra(name, force) {
+    const part = extra[name];
+    if (!part || !actor || (part.loaded && !force)) return;
+    part.loaded = true;
+    try { part.show(await request(name)); }
+    catch (error) { part.loaded = false; status(explain(error), true); }
+  }
+  const shortDay = value => value.slice(5).replace('-', '.');
+  const percent = (part, whole) => whole > 0 ? (part / whole * 100).toFixed(1) + '%' : '—';
+  function size(bytes) {
+    const value = Number(bytes) || 0;
+    return value >= 1024 ** 3 ? (value / 1024 ** 3).toFixed(2) + ' GB' : value >= 1024 ** 2 ? (value / 1024 ** 2).toFixed(1) + ' MB'
+      : count.format(Math.round(value / 1024)) + ' KB';
+  }
+  // Every day of the last thirty, with zero where nothing was recorded.
+  function daily(today, list) {
+    const known = new Map((list ?? []).map(item => [item.day, Number(item.count)]));
+    return Array.from({length: 30}, (_, index) => {
+      const day = new Date(Date.parse(today + 'T00:00:00Z') - (29 - index) * 86_400_000).toISOString().slice(0, 10);
+      return {day, value: known.get(day) ?? 0};
+    });
+  }
+  function bars(chart, read, points, top, describe, summary) {
+    const box = get(chart), line = get(read);
+    box.replaceChildren(...points.map(point => {
+      const bar = element('span');
+      bar.style.setProperty('--h', (top > 0 ? point.value / top * 100 : 0).toFixed(1) + '%');
+      bar.tabIndex = 0;
+      bar.title = describe(point);
+      bar.onmouseenter = bar.onfocus = () => { line.textContent = describe(point); };
+      bar.onmouseleave = bar.onblur = () => { line.textContent = summary; };
+      return bar;
+    }));
+    box.setAttribute('aria-label', summary);
+    line.textContent = summary;
+  }
+  function ranks(id, items, label) {
+    const top = Math.max(1, ...items.map(item => item.count));
+    const list = get(id);
+    if (!items.length) return list.replaceChildren(element('li', '아직 고른 회원이 없습니다.', 'empty'));
+    list.replaceChildren(...items.slice(0, 10).map(item => {
+      const line = element('li'), bar = element('span', undefined, 'admin-rank-bar');
+      bar.style.setProperty('--w', (item.count / top * 100).toFixed(1) + '%');
+      line.append(element('span', label(item)), bar, element('span', number(item.count) + '명', 'num'));
+      return line;
+    }));
+  }
+  function showStats(data) {
+    for (const [key, list, unit] of [['signup', data.signups, '명 가입'], ['login', data.logins, '명 로그인']]) {
+      const points = daily(data.today, list), total = points.reduce((sum, point) => sum + point.value, 0);
+      get(key + 'Total').textContent = '합계 ' + number(total) + '명';
+      bars(key + 'Chart', key + 'Read', points, Math.max(1, ...points.map(point => point.value)),
+        point => shortDay(point.day) + ' · ' + number(point.value) + unit,
+        shortDay(points[0].day) + ' – ' + shortDay(points.at(-1).day) + ' · 막대에 올리면 그날 수치가 보입니다.');
+    }
+    const forecast = data.forecast ?? {}, days = forecast.days ?? [], places = forecast.countries ?? [];
+    const sum = key => days.reduce((total, item) => total + Number(item[key]), 0);
+    tiles(get('forecastTiles'), [
+      ['평균 적중률', percent(sum('hits'), sum('size')), '상위 20위 기준'],
+      ['상위 50위 안에 든 비율', percent(sum('hits50'), sum('size'))],
+      ['측정한 날', number(days.length) + '일', days.length ? shortDay(days[0].day) + ' – ' + shortDay(days.at(-1).day) : undefined],
+      ['예측한 키워드', number(sum('size')) + '개']
+    ]);
+    bars('forecastChart', 'forecastRead', days.map(item => ({...item, value: item.size ? item.hits / item.size * 100 : 0})), 100,
+      point => shortDay(point.day) + ' · 적중률 ' + percent(point.hits, point.size) + ' (' + number(point.hits) + '/' + number(point.size) + ')',
+      days.length ? '세로축 0–100% · 막대에 올리면 그날 적중률이 보입니다.' : '아직 결과가 확인된 예측이 없습니다.');
+    if (!places.length) emptyRow(get('forecastRows'), 5, '아직 결과가 확인된 예측이 없습니다.');
+    else get('forecastRows').replaceChildren(...places.map(item => row([[item.name + ' (' + item.code + ')'], [number(item.days), 'num'],
+      [number(item.hits) + ' / ' + number(item.size), 'num'], [percent(item.hits, item.size), 'num'], [percent(item.hits50, item.size), 'num']])));
+    const interests = data.interests ?? {};
+    get('interestNote').textContent = '관심사를 설정한 회원 ' + number(interests.members ?? 0) + '명';
+    ranks('interestCountries', interests.countries ?? [], item => item.name);
+    ranks('interestTopics', interests.topics ?? [], item => item.name);
+    ranks('interestTerms', interests.terms ?? [], item => item.term);
+    const saved = data.candidates ?? [];
+    if (!saved.length) emptyRow(get('savedRows'), 2, '아직 담긴 영상이 없습니다.');
+    else get('savedRows').replaceChildren(...saved.map(item => {
+      const link = element('a', item.title || item.videoId);
+      link.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.videoId);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return row([[link, 'wrap'], [number(item.count) + '명', 'num']]);
+    }));
+  }
+  function meter(id, used, limit, text, detail) {
+    const share = limit > 0 ? used / limit : 0;
+    const box = get(id), track = element('div', undefined, 'admin-meter-track'), fill = element('span');
+    fill.style.setProperty('--w', Math.min(100, share * 100).toFixed(1) + '%');
+    track.append(fill);
+    box.className = 'admin-meter' + (share >= .9 ? ' bad' : share >= .7 ? ' warn' : '');
+    const head = element('p');
+    head.append(element('strong', text), state(share >= .9 ? '한도에 가깝습니다' : share >= .7 ? '여유가 줄고 있습니다' : '여유 있음',
+      share >= .9 ? 'bad' : share >= .7 ? 'warn' : 'good'));
+    box.replaceChildren(head, track, element('small', detail));
+  }
+  const eventNames = {country_pause: '국가 수집 중지', country_resume: '국가 수집 재개', member_block: '회원 차단', member_unblock: '차단 해제',
+    member_sign_out: '강제 로그아웃', notice_on: '공지 표시', notice_off: '공지 숨김', collection_retry: '실패한 수집 재실행 요청'};
+  function showSystem(data) {
+    const database = data.database ?? {}, quota = data.quota ?? {};
+    meter('databaseMeter', database.bytes, database.limitBytes, size(database.bytes) + ' / ' + size(database.limitBytes),
+      '사용률 ' + percent(database.bytes, database.limitBytes) + ' · 남은 공간 ' + size(Math.max(0, database.limitBytes - database.bytes)));
+    get('tableRows').replaceChildren(...(database.tables ?? []).map(item => {
+      const name = element('span', item.name, 'admin-id');
+      return row([[name], [size(item.bytes), 'num'], [number(item.rows), 'num']]);
+    }));
+    const places = database.countries ?? [];
+    if (!places.length) emptyRow(get('countrySizeRows'), 3, '저장된 수집 기록이 없습니다.');
+    else get('countrySizeRows').replaceChildren(...places.map(item => row([[item.name + ' (' + item.code + ')'], [size(item.bytes), 'num'], [number(item.runs), 'num']])));
+    const days = quota.days ?? [], today = days.find(item => item.day === quota.day) ?? {units: 0};
+    meter('quotaMeter', today.units, quota.limit, '오늘 ' + number(today.units) + ' / ' + number(quota.limit) + ' 단위',
+      '사용률 ' + percent(today.units, quota.limit) + ' · 할당량은 태평양 시간 자정(한국 시간 오후 5시)에 초기화됩니다.');
+    if (!days.length) emptyRow(get('quotaRows'), 5, '최근 7일 호출 기록이 없습니다.');
+    else get('quotaRows').replaceChildren(...days.map(item => row([[item.day], [number(item.units), 'num'],
+      [percent(item.units, quota.limit), 'num'], [number(item.calls), 'num'], [number(item.searches), 'num']])));
+    const events = data.events ?? [];
+    if (!events.length) emptyRow(get('eventRows'), 4, '아직 기록된 활동이 없습니다.');
+    else get('eventRows').replaceChildren(...events.map(item => row([[when(item.at)], [item.actor], [eventNames[item.action] ?? item.action],
+      [item.detail?.message || (/^[A-Z]{2}$/.test(item.target ?? '') ? country(item.target) : item.target) || '—', 'wrap']])));
+  }
+  function showNotice(notice) {
+    get('noticeEnabled').checked = notice?.enabled === true;
+    get('noticeLevel').value = notice?.level ?? 'info';
+    get('noticeMessage').value = notice?.message ?? '';
+    get('noticeState').textContent = notice?.enabled ? '지금 표시 중 · ' + when(notice.updatedAt) + ' 변경' : '지금은 표시하지 않습니다.';
+  }
+  function showRetry(retry, failures) {
+    const button = get('retryButton'), waiting = ['pending', 'started'].includes(retry?.status);
+    button.dataset.locked = String(waiting);
+    button.disabled = waiting;
+    const result = retry?.result ?? {};
+    get('retryNote').textContent = !retry ? (failures ? '수집 서버가 오늘 일정에서 실패한 수집만 다시 실행합니다.' : '실패한 수집이 없으면 다시 실행할 것이 없습니다.')
+      : retry.status === 'pending' ? when(retry.requestedAt) + ' 요청함 · 수집 서버가 10분 안에 시작합니다.'
+      : retry.status === 'started' ? when(retry.startedAt) + ' 재실행을 시작했습니다.'
+      : result.expired ? '마지막 요청을 수집 서버가 가져가지 않아 만료되었습니다. 수집 서버 업데이트를 확인하세요.'
+      : when(retry.finishedAt) + ' 재실행 완료 · 성공 ' + number(result.succeeded ?? 0) + ' · 실패 ' + number(result.failed ?? 0) +
+        ' · 이미 완료 ' + number(result.skipped ?? 0);
+  }
+
   // Each area is managed in its own tab; the address keeps the open one.
   const tabs = [...document.querySelectorAll('.admin-tabs [role=tab]')];
   function openTab(name, focus) {
@@ -80,6 +223,8 @@
     if (focus) chosen.focus();
     const hash = chosen === tabs[0] ? '' : '#' + chosen.dataset.tab;
     if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+    openName = chosen.dataset.tab;
+    loadExtra(openName);
   }
   for (const [index, tab] of tabs.entries()) {
     tab.onclick = () => openTab(tab.dataset.tab);
@@ -161,6 +306,8 @@
         [when(item.updatedAt)], [actions]]);
     }));
     showAttention(data);
+    showNotice(data.notice);
+    showRetry(data.retry, (data.failures ?? []).length);
     const review = collected.review;
     get('reviewNote').textContent = review ? review.day + ' 기준 · ' + when(review.reviewedAt) + ' 점검' : '점검 기록을 불러올 수 없습니다.';
     if (!review?.countries.length) emptyRow(get('reviewRows'), 7, '점검 기록이 없습니다.');
@@ -228,6 +375,8 @@
     await run(async () => {
       await request(change.path, change.body);
       await Promise.all([request('overview').then(showOverview), loadMembers(true)]);
+      extra.system.loaded = false;
+      await loadExtra(openName);
       status('변경했습니다.');
     });
   };
@@ -241,7 +390,7 @@
     catch (error) { status(explain(error), true); }
     finally {
       busy = false;
-      for (const button of document.querySelectorAll('.admin-main button:not([role=tab])')) button.disabled = false;
+      for (const button of document.querySelectorAll('.admin-main button:not([role=tab])')) button.disabled = button.dataset.locked === 'true';
     }
   }
   function refresh() {
@@ -256,11 +405,21 @@
       }
       const [overview] = await Promise.all([request('overview'), loadMembers(true)]);
       showOverview(overview);
+      for (const part of Object.values(extra)) part.loaded = false;
+      await loadExtra(openName);
       status(when(new Date().toISOString()) + ' 기준');
     });
   }
 
   get('adminRefresh').onclick = refresh;
+  get('retryButton').onclick = () => confirmAction('retry', {}, '실패한 수집 다시 실행',
+    '수집 서버가 오늘 일정에서 실패한 수집을 다시 실행합니다. 이미 성공한 수집은 건드리지 않습니다.', '다시 실행');
+  get('noticeForm').onsubmit = event => {
+    event.preventDefault();
+    const enabled = get('noticeEnabled').checked;
+    confirmAction('notice', {enabled, level: get('noticeLevel').value, message: get('noticeMessage').value},
+      enabled ? '공지 표시' : '공지 숨김', enabled ? '모든 회원 페이지 맨 위에 이 공지를 표시합니다.' : '공지를 더 이상 표시하지 않습니다.', '저장');
+  };
   get('memberMore').onclick = () => run(() => loadMembers(false));
   get('memberSearch').onsubmit = event => {
     event.preventDefault();

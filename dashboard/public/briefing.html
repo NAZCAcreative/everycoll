@@ -15,6 +15,7 @@
     <script src="/candidates.js" defer></script>
     <script src="/briefing.js" defer></script>
     <script src="/briefing-news.js" defer></script>
+    <script src="/briefing-forecast.js" defer></script>
     <script src="/subscription.js" defer></script>
   </head>
   <body class="brief-home">
@@ -67,6 +68,32 @@
               <h3 id="newsEventsTitle">오늘의 화제 <small>현지 급상승 검색어와 겹친 영상</small></h3>
               <ul id="newsEventList" class="news-events"></ul>
             </section>
+          </div>
+        </div>
+      </section>
+      <section class="brief-forecast" id="forecast" aria-labelledby="forecastTitle">
+        <div class="brief-width">
+          <div class="preview-title-row">
+            <div>
+              <p class="forecast-kicker">키워드 예측</p>
+              <h2 id="forecastTitle">내일 뜰 키워드 예상</h2>
+              <p id="forecastNote" class="forecast-note" role="status">예측을 불러오는 중…</p>
+            </div>
+            <div class="preview-controls">
+              <button type="button" id="forecastBack" class="forecast-back" hidden>최신 예측 보기</button>
+              <span class="preview-country"><select id="forecastCountry" aria-label="예측할 국가"></select></span>
+            </div>
+          </div>
+          <div class="forecast-body">
+            <ol id="forecastList" class="forecast-list"></ol>
+            <aside class="forecast-score" aria-labelledby="forecastScoreTitle">
+              <h3 id="forecastScoreTitle">예측 정확도</h3>
+              <dl id="forecastFigures" class="forecast-figures"></dl>
+              <p class="forecast-axis">일별 적중률 <span>0–100%</span></p>
+              <div id="forecastDays" class="forecast-days"></div>
+              <p id="forecastRead" class="forecast-read" role="status"></p>
+              <p class="forecast-basis">적중은 예측한 20개 키워드가 다음 날 실제 국가 차트 키워드 상위 20위 안에 든 경우입니다. 예측은 기준일 순위를 바탕으로, 앞선 이틀에도 상위 20위였던 키워드를 조금 앞에 둡니다.</p>
+            </aside>
           </div>
         </div>
       </section>

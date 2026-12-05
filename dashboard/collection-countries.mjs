@@ -27,5 +27,28 @@ export function createCollectionCountries({
     until = 0;
     return result;
   }
-  return { list, paused, visible, set };
+  // The site notice is read at most once a minute; a failed read shows none.
+  let notice = null, noticeUntil = 0;
+  async function currentNotice() {
+    if (noticeUntil > now()) return notice;
+    try {
+      const found = await storage('notice', null, {});
+      notice = found?.enabled && found.message ? {level:found.level, message:found.message, updatedAt:found.updatedAt} : null;
+      noticeUntil = now() + 60_000;
+    } catch { noticeUntil = now() + 15_000; }
+    return notice;
+  }
+  // Tomorrow's expected keywords change once a day, after the collection.
+  const forecasts = new Map();
+  async function forecast(country, day = null) {
+    const key = country + '/' + (day ?? '');
+    const kept = forecasts.get(key);
+    if (kept && kept.until > now()) return kept.value;
+    const value = await storage('forecast', null, {country, ...(day && {day})});
+    if (!value || value.error) throw Object.assign(new Error('unavailable'), {code:'rankings_unavailable'});
+    if (forecasts.size >= 60) forecasts.delete(forecasts.keys().next().value);
+    forecasts.set(key, {value, until:now() + 5 * 60_000});
+    return value;
+  }
+  return { list, paused, visible, set, notice:currentNotice, forgetNotice:() => { noticeUntil = 0; }, forecast };
 }

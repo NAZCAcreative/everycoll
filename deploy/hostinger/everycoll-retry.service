@@ -1,0 +1,19 @@
+[Unit]
+Description=Re-run failed Everycoll collections on request
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=everycoll
+Group=everycoll
+WorkingDirectory=/opt/everycoll/current
+Environment=PATH=/opt/everycoll-node/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/everycoll/collector.env
+ExecStart=/usr/bin/env node /opt/everycoll/current/worker/cli.mjs retry
+TimeoutStartSec=28min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

@@ -3,14 +3,17 @@ import { readInput, requestError, respond, sameOrigin } from './private-http.mjs
 import { catalog, compareCountryOrder } from './chart.mjs';
 
 const status = { invalid_request:400, too_large:413, signed_out:401, forbidden:403, different_account:409,
-  missing:404, protected:409 };
+  missing:404, protected:409, busy:409 };
 const memberActions = { block:'block', unblock:'unblock', signOut:'sign_out' };
 
 // The database confirms the administrator on every call, so nothing here
 // depends on what the browser or a reused session says about the caller.
 export function createAdmin({ accounts, archive, hosted = false, countries,
   storage = (action, token, data) => privateStore('admin', action, token, data),
-  publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN } = {}) {
+  publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN,
+  // The plan's disk and the API project's daily allowance; both are shown as the full scale.
+  databaseLimit = Number(process.env.EVERYCOLL_DATABASE_LIMIT_GB) || 8,
+  quotaLimit = Number(process.env.EVERYCOLL_YOUTUBE_DAILY_QUOTA) || 10_000 } = {}) {
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
   function checked(result) {
     if (!result || result.error) throw requestError(result?.error || 'unavailable');
@@ -34,7 +37,8 @@ export function createAdmin({ accounts, archive, hosted = false, countries,
   }
   return async function handleAdmin(req, res, url) {
     const action = url.pathname.slice('/api/admin/'.length);
-    const methods = { overview:['GET'], members:['GET'], member:['POST'], country:['POST'] };
+    const methods = { overview:['GET'], members:['GET'], member:['POST'], country:['POST'], system:['GET'], stats:['GET'],
+      notice:['POST'], retry:['POST'] };
     const allowed = Object.hasOwn(methods, action) && methods[action];
     if (!allowed) return respond(res, 404, { error:'not_found' });
     if (!allowed.includes(req.method)) return respond(res, 405, { error:'method' }, { Allow:allowed.join(', ') });
@@ -48,6 +52,34 @@ export function createAdmin({ accounts, archive, hosted = false, countries,
         const [summary, collected] = await Promise.all([storage('overview', token, { actor }).then(checked), collection()]);
         return respond(res, 200, { ...summary, collection:collected, countries:await switches(), hosted });
       }
+      if (action === 'system') {
+        const report = checked(await storage('system', token, { actor }));
+        const names = new Map(catalog.countries.map(country => [country.code, country.name]));
+        return respond(res, 200, { ...report,
+          database:{ ...report.database, limitBytes:databaseLimit * 1024 ** 3,
+            countries:(report.database?.countries ?? []).map(entry => ({ ...entry, name:names.get(entry.code) ?? entry.code })) },
+          quota:{ ...report.quota, limit:quotaLimit } });
+      }
+      if (action === 'stats') {
+        const report = checked(await storage('stats', token, { actor }));
+        const names = new Map(catalog.countries.map(country => [country.code, country.name]));
+        const topics = new Map(catalog.videoTopics.map(topic => [topic.id, topic.label ?? topic.name ?? topic.id]));
+        const named = entry => ({ ...entry, name:names.get(entry.code) ?? entry.code });
+        return respond(res, 200, { ...report,
+          interests:{ ...report.interests, countries:(report.interests?.countries ?? []).map(named),
+            topics:(report.interests?.topics ?? []).map(entry => ({ ...entry, name:topics.get(entry.id) ?? entry.id })) },
+          forecast:{ ...report.forecast, countries:(await (countries ? countries.visible(report.forecast?.countries ?? []) :
+            report.forecast?.countries ?? [])).map(named).sort((a, b) => compareCountryOrder(a, b)) } });
+      }
+      if (action === 'notice') {
+        const data = await readInput(req);
+        if (!data || typeof data.enabled !== 'boolean' || !['info','warn'].includes(data.level) || typeof data.message !== 'string' ||
+          data.message.length > 300 || /\p{Cc}/u.test(data.message) || (data.enabled && !data.message.trim())) throw requestError('invalid_request');
+        const result = checked(await storage('set_notice', token, { actor, enabled:data.enabled, level:data.level, message:data.message.trim() }));
+        countries?.forgetNotice?.();
+        return respond(res, 200, result);
+      }
+      if (action === 'retry') return respond(res, 200, checked(await storage('retry', token, { actor })));
       if (action === 'country') {
         const data = await readInput(req);
         if (!countries || !data || typeof data.code !== 'string' || !/^[A-Z]{2}$/.test(data.code) || typeof data.enabled !== 'boolean')

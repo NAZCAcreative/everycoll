@@ -208,5 +208,18 @@ window.EverycollAccount = (() => {
       if (googleError === null) ready.then(() => { if (user) announce(); });
     }
   } catch {}
+  // A notice the administrator switched on sits above every member page.
+  ready.then(async () => {
+    const header = document.querySelector('.brief-header');
+    if (!user || !header) return;
+    const data = await fetch('/api/notice', {credentials:'same-origin', cache:'no-store'})
+      .then(response => response.ok ? response.json() : null).catch(() => null);
+    if (!data?.notice?.message) return;
+    const bar = document.createElement('p');
+    bar.className = 'site-notice' + (data.notice.level === 'warn' ? ' warn' : '');
+    bar.setAttribute('role', 'status');
+    bar.textContent = data.notice.message;
+    header.before(bar);
+  });
   return {get user() { return user; }, get known() { return known; }, ready, current, refresh, memberRequest};
 })();

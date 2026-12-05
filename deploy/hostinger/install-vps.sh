@@ -53,12 +53,13 @@ fi
 install -m 0644 "$src/deploy/hostinger/everycoll-collect.service" "$src/deploy/hostinger/everycoll-collect.timer" /etc/systemd/system/
 install -m 0644 "$src/deploy/hostinger/everycoll-discovery.service" "$src/deploy/hostinger/everycoll-discovery.timer" /etc/systemd/system/
 install -m 0644 "$src/deploy/hostinger/everycoll-kr-chart.service" "$src/deploy/hostinger/everycoll-kr-chart.timer" /etc/systemd/system/
+install -m 0644 "$src/deploy/hostinger/everycoll-retry.service" "$src/deploy/hostinger/everycoll-retry.timer" /etc/systemd/system/
 install -m 0644 "$src/deploy/hostinger/everycoll-us-chart.service" "$src/deploy/hostinger/everycoll-us-chart.timer" /etc/systemd/system/
 next="$root/.next-$(basename "$release")"
 ln -s "$release" "$next"
 mv -Tf "$next" "$root/current"
 systemctl daemon-reload
-set -- everycoll-collect.timer everycoll-discovery.timer everycoll-kr-chart.timer everycoll-us-chart.timer
+set -- everycoll-collect.timer everycoll-discovery.timer everycoll-kr-chart.timer everycoll-us-chart.timer everycoll-retry.timer
 systemctl enable --now "$@"
 for timer in "$@"; do
     if ! systemctl is-enabled --quiet "$timer" || ! systemctl is-active --quiet "$timer"; then
@@ -66,4 +67,4 @@ for timer in "$@"; do
         exit 1
     fi
 done
-echo "Installed $release. All four timers are enabled and active."
+echo "Installed $release. All five timers are enabled and active."

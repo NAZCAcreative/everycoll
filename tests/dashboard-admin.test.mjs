@@ -10,7 +10,7 @@ import { createDashboard } from '../dashboard/application.mjs';
 import { createCollectionCountries } from '../dashboard/collection-countries.mjs';
 import { createHostedArchive } from '../dashboard/hosted-archive.mjs';
 import { marketPlan } from '../worker/youtube-discovery.mjs';
-import { pausedCountries } from '../worker/database.mjs';
+import { pausedCountries, retryRequest } from '../worker/database.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 
@@ -18,9 +18,9 @@ test('members sign in to see the service and only administrators manage members'
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create role everycoll_dashboard;');
-  for (const name of ['20261127083635_everycoll_trends.sql', '20261129020000_everycoll_briefing_signups.sql',
+  for (const name of ['20261127083635_everycoll_trends.sql', '20261129000000_everycoll_youtube_keywords.sql', '20261129020000_everycoll_briefing_signups.sql',
     '20261130012000_everycoll_accounts.sql', '20261204000000_everycoll_google_login.sql', '20261205000000_everycoll_admin.sql',
-    '20261206000000_everycoll_collection_countries.sql'])
+    '20261206000000_everycoll_collection_countries.sql', '20261207000000_everycoll_admin_insights.sql'])
     await db.exec(await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'));
   const call = name => async (action, token, data) => (await db.query(
     'select everycoll.' + name + '($1,$2,$3::jsonb) as result', [action, token, JSON.stringify(data)])).rows[0].result;
@@ -79,7 +79,8 @@ test('members sign in to see the service and only administrators manage members'
       values('live','youtube','most_popular','v3','public','default','KR','daily',now()-interval '1 hour',now(),'succeeded',null,now()+interval '1 day'),
         ('live','youtube','most_popular','v3','public','default','US','daily',now()-interval '2 hours',null,'failed','quota',now()+interval '1 day'),
         ('test','youtube','most_popular','v3','public','default','JP','daily',now()-interval '2 hours',null,'failed','fixture',now()+interval '1 day')`);
-    const {countries:switches, ...json} = (await visit(admin, '/api/admin/overview')).json;
+    const {countries:switches, notice, retry, ...json} = (await visit(admin, '/api/admin/overview')).json;
+    assert.deepEqual([notice.enabled, notice.message, retry], [false, '', null]);
     assert.deepEqual(switches.map(item => [item.code, item.name, item.enabled]).slice(0, 3),
       [['KR','한국',true], ['US','미국',true], ['JP','일본',true]]);
     assert.equal(switches.length, 10);
@@ -181,6 +182,83 @@ test('members sign in to see the service and only administrators manage members'
     assert.deepEqual((await db.query(`select has_function_privilege('anon','everycoll.collection_access(text,text,jsonb)','execute') as guest,
       has_function_privilege('everycoll_dashboard','everycoll.collection_access(text,text,jsonb)','execute') as dashboard`)).rows[0],
       {guest:false, dashboard:true});
+  });
+
+  await t.test('tomorrow\'s keywords are forecast and scored, and administrators read usage, notices and their own record', async () => {
+    const boss = await signIn('admin-subject', true);
+    const reader = await signIn('member-subject', false);
+    // Three daily national charts: the forecast for a day is written from the days before it.
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    const dayBefore = n => new Date(Date.parse(today + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+    const terms = ['가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하', '거', '너', '더', '러', '머', '버', '서', '어', '저', '처', '커'];
+    async function chart(day, order) {
+      const at = day + 'T09:00:00+09:00';
+      const {rows} = await db.query(`insert into everycoll.collection_runs(dataset,platform,source,api_version,access_scope,scope_key,
+          country_code,reporting_window,scheduled_for,observed_at,status,expires_at)
+        values('live','youtube','most_popular','v3','public','chart:categories1000','KR','daily',$1,$1,'succeeded',$1::timestamptz+interval '20 days')
+        returning id`, [at]);
+      const id = rows[0].id;
+      await db.query(`insert into everycoll.items(run_id,item_key,kind,external_id,title,position,position_basis)
+        values($1,'v1','video','abcdefghij1','예시 영상',1,'provider_rank')`, [id]);
+      await db.query(`insert into everycoll.api_responses(run_id,response_key,endpoint,fetched_at,http_status,payload)
+        values($1,'page','/youtube/v3/videos',$2,200,'{"items":[]}'),($1,'search','/youtube/v3/search',$2,200,'{"items":[]}')`, [id, at]);
+      for (const [index, term] of order.entries()) await db.query(`insert into everycoll.youtube_keywords(run_id,keyword_rank,term,video_count,
+          channel_count,unknown_channel_video_count,best_video_rank,title_count,tag_count,evidence)
+        values($1,$2,$3,1,1,0,1,1,0,'[{"rank":1,"source":"title"}]')`, [id, index + 1, term]);
+    }
+    await chart(dayBefore(2), terms);
+    await chart(dayBefore(1), terms);
+    // The newest day drops the first two keywords out of the top twenty.
+    await chart(today, [...terms.slice(2, 22), terms[0], terms[1], ...terms.slice(22)]);
+
+    const forecast = (await visit(reader, '/api/keyword-forecast?country=KR')).json;
+    assert.equal(forecast.targetDay, dayBefore(-1));
+    assert.equal(forecast.score, null);
+    // Two keywords that led on both earlier days stay in the forecast ahead of two newcomers.
+    assert.deepEqual(forecast.terms.map(item => item.term), [...terms.slice(2, 20), '가', '나']);
+    assert.deepEqual(forecast.history.map(item => [item.day, item.hits, item.size]), [[dayBefore(1), 20, 20], [today, 18, 20]]);
+    const past = (await visit(reader, '/api/keyword-forecast?country=KR&date=' + today)).json;
+    assert.deepEqual([past.score.hits, past.terms[0].term, past.terms[0].actualRank, past.terms[2].actualRank], [18, '가', 21, 1]);
+    assert.equal((await visit(reader, '/api/keyword-forecast?country=ZZ')).status, 400);
+
+    await visit(reader, '/api/account/interests');
+    await storage('save_interests', digest(reader.cookie.split('=')[1]), {actor:reader.id, interests:{countries:['KR'], topics:['music'], terms:['캠핑']}});
+    const stats = (await visit(boss, '/api/admin/stats')).json;
+    assert.deepEqual(stats.forecast.countries.map(item => [item.code, item.name, item.days, item.hits, item.size]), [['KR', '한국', 2, 38, 40]]);
+    assert.deepEqual(stats.interests.countries, [{code:'KR', count:1, name:'한국'}]);
+    assert.deepEqual(stats.interests.topics, [{id:'music', count:1, name:'음악'}]);
+    assert.ok(stats.logins.some(item => item.day === today && item.count >= 2));
+    assert.ok(stats.signups.reduce((sum, item) => sum + item.count, 0) >= 3);
+
+    const system = (await visit(boss, '/api/admin/system')).json;
+    assert.ok(system.database.bytes > 0 && system.database.limitBytes === 8 * 1024 ** 3);
+    assert.ok(system.database.tables.some(item => item.name === 'collection_runs'));
+    assert.deepEqual(system.database.countries.map(item => [item.code, item.name, item.runs]), [['KR', '한국', 3]]);
+    assert.equal(system.quota.limit, 10000);
+    assert.equal(system.quota.days.reduce((sum, item) => sum + item.units, 0), 303);
+
+    // A notice reaches members only while it is on, and each change is recorded.
+    assert.deepEqual((await visit(reader, '/api/notice')).json, {notice:null});
+    assert.equal((await visit(boss, '/api/admin/notice', {enabled:true, level:'warn', message:' '})).status, 400);
+    assert.equal((await visit(reader, '/api/admin/notice', {enabled:true, level:'warn', message:'점검'})).status, 403);
+    assert.equal((await visit(boss, '/api/admin/notice', {enabled:true, level:'warn', message:' 오늘 밤 점검합니다 '})).status, 200);
+    time += 61_000;
+    const shown = (await visit(reader, '/api/notice')).json.notice;
+    assert.deepEqual([shown.level, shown.message], ['warn', '오늘 밤 점검합니다']);
+
+    // One re-run request waits at a time; the collector takes it and reports back.
+    assert.equal((await visit(boss, '/api/admin/retry', {})).status, 200);
+    assert.deepEqual((await visit(boss, '/api/admin/retry', {})).json, {error:'busy'});
+    const request = await retryRequest(db);
+    assert.equal(await retryRequest(db), null);
+    await request.finish({succeeded:1, failed:0, skipped:4});
+    const retried = (await visit(boss, '/api/admin/overview')).json.retry;
+    assert.deepEqual([retried.status, retried.result], ['done', {succeeded:1, failed:0, skipped:4}]);
+    const events = (await visit(boss, '/api/admin/system')).json.events;
+    assert.deepEqual(events.slice(0, 2).map(item => [item.action, item.actor]), [['collection_retry', boss.username], ['notice_on', boss.username]]);
+    assert.ok(events.some(item => item.action === 'country_pause' && item.target === 'RU'));
+    assert.ok(events.some(item => item.action === 'member_block'));
+    assert.doesNotMatch(JSON.stringify([stats, system]), /@/);
   });
 
   await t.test('a signed-out session stops opening pages once the brief reuse ends', async () => {

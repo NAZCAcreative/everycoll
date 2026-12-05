@@ -16,6 +16,7 @@ tar -xzf release.tgz
 sh deploy/hostinger/install-vps.sh
 cd /opt/everycoll/current
 grep -q 'pausedCountries' worker/cli.mjs worker/discovery-cli.mjs worker/kr-chart-cli.mjs
+grep -q 'retryRequest' worker/cli.mjs
 echo '--- collector check'
 runuser -u everycoll -- /opt/everycoll-node/bin/node --env-file=/etc/everycoll/collector.env worker/cli.mjs check | tail -n 2
 echo '--- timers'
@@ -28,4 +29,4 @@ Write-Host 'Enter the Hostinger VPS SSH password if prompted. Typing is hidden.'
 [Convert]::ToBase64String([IO.File]::ReadAllBytes($bundle)) |
     ssh.exe -T -o StrictHostKeyChecking=yes -- $Vps $command
 if ($LASTEXITCODE -ne 0) { throw 'VPS deployment failed. See the SSH or service error above.' }
-Write-Host 'Collector installed. Paused countries are skipped from the next scheduled run.'
+Write-Host 'Collector installed. Paused countries are skipped and re-run requests are checked every ten minutes.'

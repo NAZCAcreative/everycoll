@@ -64,3 +64,50 @@ dialog.admin-confirm { width: min(400px, calc(100% - 24px)); padding: 24px; bord
 .admin-confirm p { margin: 10px 0 20px; color: #46523e; }
 .admin-confirm div { display: flex; justify-content: flex-end; gap: 8px; }
 .admin-confirm button { font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; }
+
+.admin-main h2 small { margin-left: 8px; color: #56604c; font-size: .8rem; font-weight: 500; letter-spacing: 0; }
+.admin-main h3 { margin: 0 0 8px; font-size: .9rem; font-weight: 750; }
+.admin-main td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 14rem; }
+.admin-main td a { text-decoration: underline; text-underline-offset: 3px; }
+.admin-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+.admin-retry .admin-note { margin: 0; }
+
+/* Charts: one measure each, read by hovering or tabbing to a bar. */
+.admin-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.admin-charts.admin-thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.admin-chart, .admin-thirds section { margin: 0 0 12px; padding: 16px 18px; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; }
+.admin-charts .admin-chart, .admin-charts section { margin-bottom: 0; }
+.admin-chart figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #56604c; font-size: .82rem; font-weight: 650; }
+.admin-chart figcaption b { color: var(--brief-dark); font-size: .95rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.admin-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; margin-top: 12px; border-bottom: 1px solid #8a927e; }
+.admin-bars span { flex: 1 1 0; min-width: 3px; height: max(2px, var(--h, 0%)); border-radius: 4px 4px 0 0; background: #3d6b2a; }
+.admin-bars span:hover, .admin-bars span:focus-visible { background: #17290f; outline: 0; }
+.admin-read { min-height: 1.5em; margin: 8px 0 0; color: #56604c; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.admin-ranks { margin: 0; padding: 0; list-style: none; }
+.admin-ranks li { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 3rem; gap: 10px; align-items: center; padding: 6px 0; font-size: .86rem; }
+.admin-ranks li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-ranks li.empty { display: block; color: #56604c; }
+.admin-rank-bar { height: 8px; border-radius: 0 4px 4px 0; background: linear-gradient(#3d6b2a, #3d6b2a) left / var(--w, 0%) 100% no-repeat; }
+
+.admin-meter { margin-bottom: 12px; padding: 16px 18px; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; }
+.admin-meter p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; margin: 0 0 10px; }
+.admin-meter strong { font-size: 1.35rem; font-weight: 800; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.admin-meter-track { height: 12px; border-radius: 6px; background: #dfe2d5; overflow: hidden; }
+.admin-meter-track span { display: block; width: var(--w, 0%); height: 100%; border-radius: 6px; background: #3f7d2c; }
+.admin-meter.warn .admin-meter-track span { background: #a86a12; }
+.admin-meter.bad .admin-meter-track span { background: #a3362d; }
+.admin-meter small { display: block; margin-top: 8px; color: #56604c; font-size: .8rem; }
+
+.admin-notice { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px 18px; align-items: center; padding: 16px 18px; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; font-size: .86rem; }
+.admin-notice label { display: flex; align-items: center; gap: 8px; color: #3c4634; font-weight: 650; }
+.admin-notice .admin-wide { grid-column: 1 / -1; align-items: flex-start; }
+.admin-notice :is(select, textarea) { min-height: 36px; padding: 6px 10px; border: 1px solid #b7beac; border-radius: 7px; background: #fff; color: #293023; font: inherit; }
+.admin-notice textarea { flex: 1; resize: vertical; }
+.admin-notice button { justify-self: start; }
+.admin-notice .admin-note { grid-column: 2 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .admin-charts, .admin-charts.admin-thirds, .admin-notice { grid-template-columns: minmax(0, 1fr); }
+  .admin-notice .admin-note { grid-column: 1; }
+}
+.admin-bars span { max-width: 44px; }
+.admin-tiles + .admin-chart { margin-top: 12px; }

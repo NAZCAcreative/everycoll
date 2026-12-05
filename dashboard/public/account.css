@@ -33,3 +33,6 @@ dialog.account-dialog {
   .brief-header .brief-nav { grid-column: 1 / -1; grid-row: 2; min-height: 36px; gap: 20px; }
   .brief-header .brief-nav a[aria-current] { display: grid; }
 }
+.site-notice { margin: 0; padding: 10px clamp(22px, 6vw, 96px); background: #d2fa62; color: #1a210f; font: 650 .88rem/1.5 Inter, 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
+.site-notice.warn { background: #f4c95d; color: #2b1d00; }
+.site-notice.warn::before { content: '점검 안내 · '; font-weight: 800; }

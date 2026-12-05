@@ -27,6 +27,9 @@ do $$ begin
                 for select to everycoll_worker using (true);
         end if;
     end if;
+    if to_regprocedure('everycoll.collection_request(text,jsonb)') is not null then
+        grant execute on function everycoll.collection_request(text,jsonb) to everycoll_worker;
+    end if;
     if to_regprocedure('everycoll.youtube_topic_search_pages(text[],integer)') is not null then
         grant execute on function everycoll.youtube_topic_search_pages(text[],integer) to everycoll_worker;
     end if;

@@ -32,6 +32,8 @@
         <button type="button" role="tab" id="tab-overview" data-tab="overview" aria-controls="panel-overview" aria-selected="true">개요<span class="admin-tab-count" data-count="overview" hidden></span></button>
         <button type="button" role="tab" id="tab-collection" data-tab="collection" aria-controls="panel-collection" aria-selected="false" tabindex="-1">수집<span class="admin-tab-count" data-count="collection" hidden></span></button>
         <button type="button" role="tab" id="tab-members" data-tab="members" aria-controls="panel-members" aria-selected="false" tabindex="-1">회원<span class="admin-tab-count" data-count="members" hidden></span></button>
+        <button type="button" role="tab" id="tab-stats" data-tab="stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1">통계<span class="admin-tab-count" data-count="stats" hidden></span></button>
+        <button type="button" role="tab" id="tab-system" data-tab="system" aria-controls="panel-system" aria-selected="false" tabindex="-1">시스템<span class="admin-tab-count" data-count="system" hidden></span></button>
       </div>
 
       <section id="panel-overview" class="admin-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
@@ -68,6 +70,10 @@
             <tbody id="failureRows"></tbody>
           </table>
         </div>
+        <div class="admin-retry">
+          <button type="button" id="retryButton" class="admin-button">실패한 수집 다시 실행</button>
+          <p id="retryNote" class="admin-note" role="status"></p>
+        </div>
       </section>
 
       <section id="panel-members" class="admin-panel" role="tabpanel" aria-labelledby="tab-members" tabindex="0" hidden>
@@ -85,6 +91,86 @@
           </table>
         </div>
         <button type="button" id="memberMore" class="admin-button" hidden>더 보기</button>
+      </section>
+
+      <section id="panel-stats" class="admin-panel" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
+        <h2 id="trendTitle">가입·로그인 추이 <small>최근 30일 · 한국 시간</small></h2>
+        <div class="admin-charts">
+          <figure class="admin-chart"><figcaption>일별 가입 <b id="signupTotal"></b></figcaption><div id="signupChart" class="admin-bars" role="img"></div><p id="signupRead" class="admin-read"></p></figure>
+          <figure class="admin-chart"><figcaption>일별 로그인 회원 <b id="loginTotal"></b></figcaption><div id="loginChart" class="admin-bars" role="img"></div><p id="loginRead" class="admin-read"></p></figure>
+        </div>
+        <p class="admin-note">로그인 기록은 이 기능을 넣은 날부터 쌓입니다. 그 전 날짜는 현재 로그인된 기기 기준으로만 채워져 있습니다.</p>
+
+        <h2 id="forecastTitle">내일 인기 키워드 예측 정확도 <small>예측한 20개 중 다음 날 실제 상위 20위에 든 비율</small></h2>
+        <dl id="forecastTiles" class="admin-tiles"></dl>
+        <figure class="admin-chart"><figcaption>일별 적중률 <b>전체 국가</b></figcaption><div id="forecastChart" class="admin-bars" role="img"></div><p id="forecastRead" class="admin-read"></p></figure>
+        <div class="admin-scroll">
+          <table aria-labelledby="forecastTitle">
+            <thead><tr><th scope="col">국가</th><th scope="col" class="num">측정 일수</th><th scope="col" class="num">상위 20위 적중</th><th scope="col" class="num">적중률</th><th scope="col" class="num">상위 50위 안</th></tr></thead>
+            <tbody id="forecastRows"></tbody>
+          </table>
+        </div>
+
+        <h2 id="interestTitle">회원 관심사 <small id="interestNote"></small></h2>
+        <div class="admin-charts admin-thirds">
+          <section><h3>국가</h3><ol id="interestCountries" class="admin-ranks"></ol></section>
+          <section><h3>분야</h3><ol id="interestTopics" class="admin-ranks"></ol></section>
+          <section><h3>지켜보는 키워드</h3><ol id="interestTerms" class="admin-ranks"></ol></section>
+        </div>
+
+        <h2 id="savedTitle">후보로 많이 담긴 영상</h2>
+        <div class="admin-scroll">
+          <table aria-labelledby="savedTitle">
+            <thead><tr><th scope="col">영상</th><th scope="col" class="num">담은 회원</th></tr></thead>
+            <tbody id="savedRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="panel-system" class="admin-panel" role="tabpanel" aria-labelledby="tab-system" tabindex="0" hidden>
+        <h2 id="databaseTitle">DB 용량</h2>
+        <div id="databaseMeter" class="admin-meter"></div>
+        <div class="admin-charts">
+          <div class="admin-scroll">
+            <table aria-label="테이블별 크기">
+              <thead><tr><th scope="col">테이블</th><th scope="col" class="num">크기</th><th scope="col" class="num">행(추정)</th></tr></thead>
+              <tbody id="tableRows"></tbody>
+            </table>
+          </div>
+          <div class="admin-scroll">
+            <table aria-label="국가별 저장 크기">
+              <thead><tr><th scope="col">국가</th><th scope="col" class="num">원본 응답 크기</th><th scope="col" class="num">수집 건수</th></tr></thead>
+              <tbody id="countrySizeRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <h2 id="quotaTitle">YouTube API 할당량 <small>저장된 수집 기록 기준 추정 · 검색 100, 그 외 1단위</small></h2>
+        <div id="quotaMeter" class="admin-meter"></div>
+        <div class="admin-scroll">
+          <table aria-labelledby="quotaTitle">
+            <thead><tr><th scope="col">날짜(태평양 시간)</th><th scope="col" class="num">사용 단위</th><th scope="col" class="num">한도 대비</th><th scope="col" class="num">호출</th><th scope="col" class="num">검색</th></tr></thead>
+            <tbody id="quotaRows"></tbody>
+          </table>
+        </div>
+
+        <h2 id="noticeTitle">사이트 공지</h2>
+        <p class="admin-note">켜면 로그인한 회원의 모든 페이지 맨 위에 표시됩니다. 반영까지 최대 1분 걸립니다.</p>
+        <form id="noticeForm" class="admin-notice">
+          <label class="admin-check"><input type="checkbox" id="noticeEnabled"> 공지 표시</label>
+          <label>종류 <select id="noticeLevel"><option value="info">안내</option><option value="warn">점검·장애</option></select></label>
+          <label class="admin-wide">내용 <textarea id="noticeMessage" maxlength="300" rows="2"></textarea></label>
+          <button type="submit" class="admin-button admin-primary">저장</button>
+          <span id="noticeState" class="admin-note"></span>
+        </form>
+
+        <h2 id="eventsTitle">관리자 활동 기록 <small>최근 50건</small></h2>
+        <div class="admin-scroll">
+          <table aria-labelledby="eventsTitle">
+            <thead><tr><th scope="col">때</th><th scope="col">관리자</th><th scope="col">한 일</th><th scope="col">대상</th></tr></thead>
+            <tbody id="eventRows"></tbody>
+          </table>
+        </div>
       </section>
     </main>
     <dialog id="adminConfirm" class="admin-confirm" aria-labelledby="adminConfirmTitle">

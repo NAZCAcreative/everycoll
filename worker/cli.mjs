@@ -1,5 +1,5 @@
 import { configuration, missingKeys, scheduleSlot } from './config.mjs';
-import { checkDatabase, connectDatabase, pausedCountries } from './database.mjs';
+import { checkDatabase, connectDatabase, pausedCountries, retryRequest } from './database.mjs';
 import { errorCode, runCollection } from './run.mjs';
 import { topicSource } from './youtube-topics.mjs';
 
@@ -7,12 +7,12 @@ const mode = process.argv[2] ?? 'plan';
 let db;
 let connected = false;
 try {
-  if (!['plan', 'check', 'run'].includes(mode) || process.argv.length > 3) {
-    throw new Error('Usage: node worker/cli.mjs plan|check|run');
+  if (!['plan', 'check', 'run', 'retry'].includes(mode) || process.argv.length > 3) {
+    throw new Error('Usage: node worker/cli.mjs plan|check|run|retry');
   }
   const config = configuration(process.env);
   const dailyBriefings = config.jobs.some(job => job.source === topicSource);
-  if (mode !== 'run') {
+  if (mode === 'plan' || mode === 'check') {
     const jobs = config.jobs.map(job => {
       const missing = missingKeys(job, process.env);
       const status = job.unsupported ? 'unsupported' : missing.length ? 'missing_credentials' : 'configured';
@@ -35,6 +35,17 @@ try {
       console.log('Paused countries: ' + ([...paused].sort().join(',') || 'none'));
       if (config.jobs.some(job => missingKeys(job, process.env).length)) throw new Error('Missing enabled platform credentials');
       console.log('Database privileges and configuration OK');
+    } else if (mode === 'retry') {
+      // An administrator asked for the failed jobs of the current schedule to run again.
+      const request = await retryRequest(db);
+      if (request) {
+        let counts = { error: 'unexpected_error' };
+        try {
+          counts = await runCollection(db, { ...config, jobs: config.jobs.filter(job => !paused.has(job.country)) }, process.env);
+        } finally { await request.finish(counts); }
+        console.log(JSON.stringify({ status: 'retried', ...counts }));
+        if (counts.failed) process.exitCode = 1;
+      }
     } else {
       const counts = await runCollection(db, { ...config, jobs: config.jobs.filter(job => !paused.has(job.country)) }, process.env);
       console.log(JSON.stringify({ status: 'finished', ...counts }));

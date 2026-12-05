@@ -187,6 +187,15 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         return send(req,res,report ? 200 : 404,'application/json; charset=utf-8',JSON.stringify(report ?? {error:'archive_not_found'}),
           {'Cache-Control':'private, no-cache'});
       }
+      if (pathname === '/api/notice') {
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify({notice:await countries.notice()}),{'Cache-Control':'no-store'});
+      }
+      if (pathname === '/api/keyword-forecast') {
+        const code = parseArchiveCountry(url.searchParams);
+        if (!code || (await countries.paused()).has(code)) throw Object.assign(new Error(),{code:'invalid_country'});
+        const report = await countries.forecast(code, parseArchiveDate(url.searchParams));
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(report),{'Cache-Control':'private, no-cache'});
+      }
       if (pathname === '/api/collection-review') {
         const report = await archive.review(parseArchiveDate(url.searchParams));
         const shown = Array.isArray(report?.countries) ? {...report, countries:await countries.visible(report.countries)} : report;
