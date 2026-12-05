@@ -62,6 +62,12 @@ test('stored discovery evidence deduplicates countries, measures genuine intrada
     const visible=await get(day);
     assert.equal(visible.rising.length,2);assert.equal(visible.events[0].creators,2);
     assert.equal(visible.rising[0].increase,'19900');
+    // The briefing also reads where the rises are and how far each one multiplied.
+    assert.deepEqual([visible.rising[0].before,visible.rising[0].after],['100','20000']);
+    assert.ok(visible.rising[0].markets.includes('KR') && /^\d+$/.test(visible.rising[0].hourly));
+    assert.equal(visible.risingByMarket.KR,2);
+    assert.deepEqual(visible.surges,[]);
+    assert.ok(visible.shared.every(video=>video.markets.length>=2));
     const rssAt=day+'T23:59:59+09:00';
     const match=async term=>(await db.query('select everycoll.match_discovery_trends($1,$2,$3) as n',['KR',rssAt,[term]])).rows[0].n;
     assert.equal(await match('야간열차'),20);

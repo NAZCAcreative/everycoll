@@ -24,8 +24,7 @@
 .candidate-save:hover, .candidate-save[data-saved=true] { color: #def5b8; background: #293123; }
 .brief-home .candidate-save { color: #394c28; border-color: #95a686; font-size: .8rem; }
 .brief-home .candidate-save:hover, .brief-home .candidate-save[data-saved=true] { background: #dee8d1; }
-.discovery-block .candidate-save, #previewCandidate:not(:empty) { margin-top: .4rem; }
-.discovery-block #discoveryEvents .candidate-save { margin-inline-start: .5rem; }
+#previewCandidate:not(:empty) { margin-top: .4rem; }
 .rank-table { --candidate-action-width: 5.4rem; }
 /* Padding keeps the header rule running under the action column. */
 .rank-labels { padding-inline-end: var(--candidate-action-width); }
@@ -88,11 +87,6 @@ dialog.candidate-board {
 /* Line the save action up with the title and view count, not the keyword row below. */
 @media (min-width: 761px) {
   .candidate-rank-row > .candidate-save, .candidate-topic-row > .candidate-save { align-self: start; margin-top: 1.1rem; }
-}
-/* On wide briefing pages the action sits beside the item instead of adding a line under it. */
-@media (min-width: 761px) {
-  .discovery-list li { position: relative; padding-inline-end: 7.5rem; }
-  .discovery-block .discovery-list li > .candidate-save { position: absolute; inset-inline-end: .2rem; top: 50%; margin: 0; transform: translateY(-50%); }
 }
 @media (pointer: coarse) {
   .candidate-save { min-height: 2.5rem; padding-inline: .75rem; }

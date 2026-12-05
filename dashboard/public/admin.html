@@ -28,15 +28,23 @@
       </div>
       <p id="adminStatus" class="admin-status" role="status">불러오는 중…</p>
 
-      <section aria-labelledby="membersSummaryTitle">
+      <div class="admin-tabs" role="tablist" aria-label="관리 영역">
+        <button type="button" role="tab" id="tab-overview" data-tab="overview" aria-controls="panel-overview" aria-selected="true">개요<span class="admin-tab-count" data-count="overview" hidden></span></button>
+        <button type="button" role="tab" id="tab-collection" data-tab="collection" aria-controls="panel-collection" aria-selected="false" tabindex="-1">수집<span class="admin-tab-count" data-count="collection" hidden></span></button>
+        <button type="button" role="tab" id="tab-members" data-tab="members" aria-controls="panel-members" aria-selected="false" tabindex="-1">회원<span class="admin-tab-count" data-count="members" hidden></span></button>
+      </div>
+
+      <section id="panel-overview" class="admin-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+        <h2 id="attentionTitle">확인할 일</h2>
+        <ul id="attentionList" class="admin-attention" aria-labelledby="attentionTitle"></ul>
         <h2 id="membersSummaryTitle">회원 현황</h2>
-        <dl id="memberTiles" class="admin-tiles"></dl>
+        <dl id="memberTiles" class="admin-tiles" aria-labelledby="membersSummaryTitle"></dl>
+        <h2 id="collectionTitle">수집 현황</h2>
+        <dl id="collectionTiles" class="admin-tiles" aria-labelledby="collectionTitle"></dl>
       </section>
 
-      <section aria-labelledby="collectionTitle">
-        <h2 id="collectionTitle">수집 현황</h2>
-        <dl id="collectionTiles" class="admin-tiles"></dl>
-        <h3 id="countriesTitle">수집 국가</h3>
+      <section id="panel-collection" class="admin-panel" role="tabpanel" aria-labelledby="tab-collection" tabindex="0" hidden>
+        <h2 id="countriesTitle">수집 국가</h2>
         <p id="countriesNote" class="admin-note">수집을 중지한 국가는 다음 수집부터 빠지고 사이트 목록에서도 사라집니다. 이미 저장된 데이터는 보관 기간이 지나면 지워집니다.</p>
         <div class="admin-scroll">
           <table aria-labelledby="countriesTitle">
@@ -44,7 +52,7 @@
             <tbody id="countryRows"></tbody>
           </table>
         </div>
-        <h3 id="reviewTitle">국가별 일일 점검</h3>
+        <h2 id="reviewTitle">국가별 일일 점검</h2>
         <p id="reviewNote" class="admin-note"></p>
         <div class="admin-scroll">
           <table aria-labelledby="reviewTitle">
@@ -52,7 +60,7 @@
             <tbody id="reviewRows"></tbody>
           </table>
         </div>
-        <h3 id="failureTitle">최근 3일 수집 실패</h3>
+        <h2 id="failureTitle">최근 3일 수집 실패</h2>
         <p id="failureNote" class="admin-note"></p>
         <div class="admin-scroll" id="failureTable" hidden>
           <table aria-labelledby="failureTitle">
@@ -62,7 +70,7 @@
         </div>
       </section>
 
-      <section aria-labelledby="membersTitle">
+      <section id="panel-members" class="admin-panel" role="tabpanel" aria-labelledby="tab-members" tabindex="0" hidden>
         <h2 id="membersTitle">회원 관리</h2>
         <form id="memberSearch" class="admin-search" role="search">
           <label for="memberTerm">닉네임 또는 계정 ID</label>

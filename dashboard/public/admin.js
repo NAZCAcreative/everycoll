@@ -67,6 +67,66 @@
   }
   const explain = error => Object.hasOwn(messages, error.code) ? messages[error.code] : messages.unavailable;
 
+  // Each area is managed in its own tab; the address keeps the open one.
+  const tabs = [...document.querySelectorAll('.admin-tabs [role=tab]')];
+  function openTab(name, focus) {
+    const chosen = tabs.find(tab => tab.dataset.tab === name) ?? tabs[0];
+    for (const tab of tabs) {
+      const on = tab === chosen;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      get(tab.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) chosen.focus();
+    const hash = chosen === tabs[0] ? '' : '#' + chosen.dataset.tab;
+    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+  }
+  for (const [index, tab] of tabs.entries()) {
+    tab.onclick = () => openTab(tab.dataset.tab);
+    tab.onkeydown = event => {
+      const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : step && tabs[(index + step + tabs.length) % tabs.length];
+      if (!next) return;
+      event.preventDefault();
+      openTab(next.dataset.tab, true);
+    };
+  }
+  window.addEventListener('hashchange', () => openTab(location.hash.slice(1)));
+  openTab(location.hash.slice(1));
+  function tabCount(name, value, kind) {
+    const mark = document.querySelector('[data-count="' + name + '"]');
+    mark.hidden = !value;
+    mark.textContent = value ? number(value) : '';
+    mark.className = 'admin-tab-count' + (kind ? ' ' + kind : '');
+  }
+
+  // The overview opens with what needs a decision, each item leading to the tab that settles it.
+  function showAttention(data) {
+    const review = data.collection?.review?.countries ?? [], failures = data.failures ?? [];
+    const paused = (data.countries ?? []).filter(item => !item.enabled);
+    const short = review.filter(item => item.shortfall > 0 || item.incompleteRuns > 0);
+    const items = [];
+    if (failures.length) items.push(['bad', '최근 3일 수집 실패 ' + number(failures.length) + '건', '수집 탭에서 오류 내용을 확인하세요.', 'collection']);
+    if (short.length) items.push(['warn', '목표에 못 미친 국가 ' + number(short.length) + '곳', short.map(item => country(item.code)).join(', '), 'collection']);
+    if (paused.length) items.push(['', '수집을 중지한 국가 ' + number(paused.length) + '곳', paused.map(item => item.name).join(', '), 'collection']);
+    if (data.blocked > 0) items.push(['', '차단된 회원 ' + number(data.blocked) + '명', '회원 탭에서 차단을 해제할 수 있습니다.', 'members']);
+    if (!items.length) items.push(['good', '지금 확인할 일이 없습니다.', '수집과 회원 상태가 모두 정상입니다.']);
+    get('attentionList').replaceChildren(...items.map(([kind, title, detail, tab]) => {
+      const line = element('li'), copy = element('div');
+      copy.append(state(title, kind), element('small', detail));
+      line.append(copy);
+      if (tab) {
+        const button = element('button', '열기', 'admin-button');
+        button.type = 'button';
+        button.onclick = () => { openTab(tab); get('panel-' + tab).focus(); };
+        line.append(button);
+      }
+      return line;
+    }));
+    tabCount('collection', failures.length || short.length, failures.length ? 'bad' : 'warn');
+    tabCount('members', data.members);
+  }
+
   function showOverview(data) {
     tiles(get('memberTiles'), [
       ['전체 회원', number(data.members), '관리자 ' + number(data.admins) + '명'],
@@ -100,6 +160,7 @@
       return row([[country(item.code)], [item.enabled ? state('수집 중', 'good') : state('중지됨')],
         [when(item.updatedAt)], [actions]]);
     }));
+    showAttention(data);
     const review = collected.review;
     get('reviewNote').textContent = review ? review.day + ' 기준 · ' + when(review.reviewedAt) + ' 점검' : '점검 기록을 불러올 수 없습니다.';
     if (!review?.countries.length) emptyRow(get('reviewRows'), 7, '점검 기록이 없습니다.');
@@ -175,12 +236,12 @@
   async function run(task) {
     if (busy) return;
     busy = true;
-    for (const button of document.querySelectorAll('.admin-main button')) button.disabled = true;
+    for (const button of document.querySelectorAll('.admin-main button:not([role=tab])')) button.disabled = true;
     try { await task(); }
     catch (error) { status(explain(error), true); }
     finally {
       busy = false;
-      for (const button of document.querySelectorAll('.admin-main button')) button.disabled = false;
+      for (const button of document.querySelectorAll('.admin-main button:not([role=tab])')) button.disabled = false;
     }
   }
   function refresh() {

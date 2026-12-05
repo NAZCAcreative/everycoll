@@ -14,7 +14,7 @@
     <script src="/account.js" defer></script>
     <script src="/candidates.js" defer></script>
     <script src="/briefing.js" defer></script>
-    <script src="/discovery.js" defer></script>
+    <script src="/briefing-news.js" defer></script>
     <script src="/subscription.js" defer></script>
   </head>
   <body class="brief-home">
@@ -28,18 +28,52 @@
     </header>
     <main id="briefing" tabindex="-1">
       <h1 class="brief-visually-hidden">유튜브 트렌드 브리핑</h1>
-      <section class="brief-preview discovery-block" id="discovery" aria-labelledby="discoveryTitle">
+      <section class="brief-news" id="discovery" aria-labelledby="newsTitle">
         <div class="brief-width">
-          <div class="preview-title-row"><h2 id="discoveryTitle">지금 뜨는 영상</h2><a class="preview-all" href="/studio#discoveryReview">수집 현황 보기 ↗</a></div>
-          <p id="discoverySummary" role="status">오늘의 관측을 확인하는 중…</p>
-          <ol id="discoveryVideos" class="discovery-list"></ol>
-          <div id="discoveryTopics" hidden><h3>오늘의 화제</h3><ul id="discoveryEvents"></ul></div>
+          <div class="news-head">
+            <div>
+              <p class="news-kicker"><span id="newsDay">오늘의 브리핑</span></p>
+              <h2 id="newsTitle">관측 기록을 확인하는 중…</h2>
+            </div>
+            <div class="news-controls">
+              <label class="preview-day">관측일 <input type="date" id="newsDate" aria-label="브리핑 관측일"></label>
+              <a class="preview-all" href="/studio#discoveryReview">수집 현황 보기 ↗</a>
+            </div>
+          </div>
+          <p id="newsNote" class="news-note" role="status"></p>
+          <dl id="newsFigures" class="news-figures" hidden></dl>
+          <div id="newsTop" class="news-top" hidden>
+            <article id="newsLead" class="news-lead" aria-labelledby="newsLeadTitle"></article>
+            <section class="news-rising" aria-labelledby="newsRisingTitle">
+              <h3 id="newsRisingTitle">급상승 영상</h3>
+              <ol id="newsRising" class="news-list"></ol>
+            </section>
+          </div>
+          <div class="news-columns">
+            <section id="newsSurges" class="news-panel" aria-labelledby="newsSurgesTitle" hidden>
+              <h3 id="newsSurgesTitle">이상 신호 <small>조회수가 몇 배로 불어난 영상</small></h3>
+              <p class="news-basis">두 번의 관측 사이에 조회수가 1.5배 이상으로 늘어난 영상입니다. 증가량은 작아도 속도가 비정상적으로 빠릅니다.</p>
+              <ol id="newsSurgeList" class="news-surges"></ol>
+            </section>
+            <section id="newsPlaces" class="news-panel" aria-labelledby="newsPlacesTitle" hidden>
+              <h3 id="newsPlacesTitle">국가별 급상승 <small>공개 관측 기준 영상 수</small></h3>
+              <ul id="newsPlaceList" class="news-places"></ul>
+            </section>
+            <section id="newsShared" class="news-panel" aria-labelledby="newsSharedTitle" hidden>
+              <h3 id="newsSharedTitle">여러 나라에서 동시에 <small>두 나라 이상에서 함께 뜨는 영상</small></h3>
+              <ol id="newsSharedList" class="news-list"></ol>
+            </section>
+            <section id="newsEvents" class="news-panel" aria-labelledby="newsEventsTitle" hidden>
+              <h3 id="newsEventsTitle">오늘의 화제 <small>현지 급상승 검색어와 겹친 영상</small></h3>
+              <ul id="newsEventList" class="news-events"></ul>
+            </section>
+          </div>
         </div>
       </section>
       <section class="brief-preview" id="preview" aria-labelledby="previewTitle">
         <div class="brief-width">
           <div class="preview-title-row">
-            <div><h2 id="previewTitle">브리핑 미리보기</h2>
+            <div><h2 id="previewTitle">분야별 키워드</h2>
               <div class="preview-record">
                 <button type="button" id="previewLatest" aria-controls="previewResult">최근 수집 기록</button>
                 <p id="previewDate" class="preview-date" aria-live="polite"></p>
