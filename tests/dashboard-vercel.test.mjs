@@ -20,7 +20,7 @@ test('the homepage has one studio entry and the briefing remains available separ
   const home = await (await fetch(base + '/api/dashboard?__everycollHome=1')).text();
   assert.equal(home, await landing.text());
   const headline = home.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '').trim();
-  assert.equal(headline, '내 유튜브 홈 밖에선, 지금 뭐가 뜰까?');
+  assert.equal(headline, '알고리즘 밖에서, 지금 뜨는 영상.');
   assert.match(home, /<p>10개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요\.<\/p>/);
   assert.equal([...home.matchAll(/<(?:a|button)\b/gi)].length, 1);
   assert.match(home, /<a\b[^>]*href="\/studio"[^>]*>[\s\S]*?들어가기[\s\S]*?<\/a>/);
