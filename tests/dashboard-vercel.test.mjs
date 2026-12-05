@@ -13,7 +13,7 @@ async function serve(t, handler) {
   return 'http://127.0.0.1:' + server.address().port;
 }
 
-test('the entry page is public and offers one Google sign-in to the member page', async t => {
+test('the entry page is public, introduces videos and keywords, and every way in is the Google sign-in', async t => {
   const base = await serve(t, vercelHandler);
   const landing = await fetch(base + '/');
   assert.equal(landing.status, 200);
@@ -22,7 +22,12 @@ test('the entry page is public and offers one Google sign-in to the member page'
   const headline = home.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '').trim();
   assert.equal(headline, '알고리즘 밖에서, 지금 뜨는 영상.');
   assert.match(home, /<p>8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요\.<\/p>/);
-  assert.equal([...home.matchAll(/<(?:a|button)\b/gi)].length, 1);
+  // Nothing but in-page jumps and the sign-in: each area signs in and then opens itself.
+  assert.doesNotMatch(home, /<button\b/i);
+  const links = [...home.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map(match => match[1]);
+  assert.deepEqual([...new Set(links)].sort(), ['#areas', '#keywords', '#videos', '/api/account/google/start?returnTo=%2Fmy',
+    '/api/account/google/start?returnTo=%2Fstudio', '/api/account/google/start?returnTo=%2Fstudio%3Fview%3Dkeywords'].sort());
+  for (const id of ['videos', 'keywords']) assert.match(home, new RegExp('<article\\b[^>]*id="' + id + '"'));
   assert.match(home, /<a\b[^>]*href="\/api\/account\/google\/start\?returnTo=%2Fmy"[^>]*>[\s\S]*?Google 계정으로 시작하기[\s\S]*?<\/a>/);
   assert.doesNotMatch(home, /studioCatalog|data-subscribe|id="(?:discovery|preview)"/);
 });

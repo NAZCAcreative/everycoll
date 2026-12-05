@@ -29,7 +29,7 @@
     <header class="brief-header studio-header">
       <div class="brief-width header-inner">
         <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
-        <nav class="brief-nav" aria-label="주 메뉴"><a href="/my">내 페이지</a><a href="/briefing">브리핑</a><a href="/studio" aria-current="page">차트 스튜디오</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
+        <nav class="brief-nav" aria-label="주 메뉴"><a class="nav-section" data-nav="videos" href="/studio" aria-current="page"><span class="nav-glyph" aria-hidden="true">▶</span>동영상</a><a class="nav-section" data-nav="keywords" href="/studio?view=keywords"><span class="nav-glyph" aria-hidden="true">#</span>키워드</a><span class="nav-rule" aria-hidden="true"></span><a href="/briefing">브리핑</a><a href="/my">내 페이지</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
         <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">로그인</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
       </div>
     </header>
@@ -48,22 +48,21 @@
       </aside>
       <main id="main" tabindex="-1">
         <div class="content">
-          <nav id="formatNav" class="format-nav" aria-label="차트 대분류">
-            <a class="format-tab" data-chart-format="" href="?format=all" title="모든 형식 합산">전체 <small hidden></small></a>
-            <a class="format-tab" data-chart-format="video" href="?format=video" aria-current="page" title="일반 동영상">동영상 <small hidden></small></a>
-            <a class="format-tab" data-chart-format="shorts" href="?format=shorts" title="쇼츠로 추정한 영상">쇼츠 <small hidden></small></a>
-            <div class="format-more">
-              <a data-chart-format="unknown" href="?format=unknown" hidden>형식 미확인 <small hidden></small></a>
+          <div class="section-tabs">
+            <div id="videoTabs" class="view-switch" role="group" aria-label="동영상 메뉴">
+              <button type="button" id="videoView" data-view="videos" aria-pressed="true">영상 순위</button>
+              <button type="button" id="topicView" data-view="topics" aria-pressed="false">분야별 영상</button>
+              <button type="button" id="casesView" data-view="cases" aria-pressed="false">채널별 제작 사례</button>
             </div>
-          </nav>
-          <div class="view-switch" role="group" aria-label="조회할 순위">
-            <button type="button" id="videoView" data-view="videos" aria-pressed="true">영상 순위</button>
-            <button type="button" id="topicView" data-view="topics" aria-pressed="false">분야별 영상</button>
-            <button type="button" id="keywordView" data-view="keywords" aria-pressed="false">키워드 분석</button>
-            <button type="button" id="casesView" data-view="cases" aria-pressed="false">채널별 제작 사례</button>
+            <div id="keywordLists" class="view-switch" role="group" aria-label="키워드 메뉴" hidden>
+              <button type="button" data-list="recommended" aria-pressed="true">추천 키워드</button>
+              <button type="button" data-list="collected" aria-pressed="false">수집 키워드</button>
+              <button type="button" id="openTopicKeywords" aria-pressed="false">분야별 키워드</button>
+            </div>
           </div>
           <div class="intro studio-intro">
             <div>
+              <p class="section-eyebrow"><span id="sectionGlyph" aria-hidden="true">▶</span><span id="sectionName">동영상</span></p>
               <h1>
                 <span id="countryTitle">국가별</span> <span id="chartTitleLabel">인기 차트</span><span
                   class="title-dot"
@@ -75,6 +74,12 @@
             <button type="button" class="studio-subscribe" data-subscribe><span id="studioSubscribeLabel">이 국가 브리핑 구독</span><span aria-hidden="true">↗</span></button>
           </div>
           <div class="chart-controls">
+            <nav id="formatNav" class="format-nav" aria-label="영상 형식">
+              <a class="format-tab" data-chart-format="" href="?format=all" title="모든 형식 합산">전체 <small hidden></small></a>
+              <a class="format-tab" data-chart-format="video" href="?format=video" aria-current="page" title="일반 동영상">일반 영상 <small hidden></small></a>
+              <a class="format-tab" data-chart-format="shorts" href="?format=shorts" title="쇼츠로 추정한 영상">쇼츠 <small hidden></small></a>
+              <a class="format-tab" data-chart-format="unknown" href="?format=unknown" hidden>형식 미확인 <small hidden></small></a>
+            </nav>
             <div class="mode-switch" role="group" aria-label="차트 모드">
               <button id="archiveMode" type="button" data-mode="archive" aria-pressed="true"><span class="archive-symbol" aria-hidden="true"></span>수집 기록</button>
               <button id="liveMode" type="button" data-mode="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>실시간</button>
@@ -123,7 +128,6 @@
             <div id="topicLists" class="keyword-lists" role="group" aria-label="카테고리 목록 선택">
               <button type="button" data-list="verified" aria-pressed="true" aria-controls="topicRows">확인된 영상 전체</button>
               <button type="button" data-list="videos" aria-pressed="false" aria-controls="topicRows">일반 영상 상위 20</button>
-              <button type="button" data-list="keywords" aria-pressed="false" aria-controls="topicRows">키워드 TOP 100</button>
             </div>
               <label for="topicOrder">영상 순위 기준</label>
               <select id="topicOrder">
@@ -141,11 +145,6 @@
             <ol id="topicRows" class="topic-rows" aria-label="선택한 카테고리의 영상"></ol>
             <nav id="topicPagesBottom" class="list-pagination" aria-label="분야별 목록 아래 페이지 이동" aria-controls="topicRows" hidden></nav>
           </section>
-          <div id="keywordLists" class="keyword-lists" role="group" aria-label="키워드 목록" hidden>
-            <button type="button" data-list="recommended" aria-pressed="true">추천 키워드</button>
-            <button type="button" data-list="collected" aria-pressed="false">수집 키워드</button>
-            <button type="button" id="openTopicKeywords">카테고리별 키워드</button>
-          </div>
           <section class="analysis-filters" id="analysisFilters" aria-labelledby="filterHeading" hidden>
             <div class="filter-heading">
               <h2 id="filterHeading"><button type="button" data-term="분석 필터">분석 필터</button></h2>

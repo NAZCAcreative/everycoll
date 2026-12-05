@@ -38,7 +38,11 @@ function note(text) {
 
 const destination = memberPage(entry.get('next'));
 const signInError = entry.get('googleError');
+// Every entry link signs in first; each area's link then opens that area.
+const entries = [...document.querySelectorAll('[data-enter]')];
+const target = link => link.dataset.enter || destination;
 enter.href = '/api/account/google/start?' + new URLSearchParams({returnTo: destination});
+for (const link of entries) link.href = '/api/account/google/start?' + new URLSearchParams({returnTo: target(link)});
 if (signInError !== null) {
   note(Object.hasOwn(signInMessages, signInError) ? signInMessages[signInError] : signInMessages.failed);
   entry.delete('googleError');
@@ -50,6 +54,10 @@ fetch('/api/account/session', {credentials: 'same-origin', cache: 'no-store'}).t
   if (data.user) {
     enter.href = destination;
     document.getElementById('enterLabel').textContent = '들어가기';
+    for (const link of entries) {
+      link.href = target(link);
+      if (link.dataset.signedIn) (link.querySelector('span:last-child') ?? link).textContent = link.dataset.signedIn;
+    }
     if (signInError === null) note('');
   } else if (data.googleSignIn !== true) {
     note(signInMessages.unavailable);

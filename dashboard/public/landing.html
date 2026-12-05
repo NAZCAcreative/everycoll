@@ -18,7 +18,11 @@
         <span class="wordmark" aria-label="Everycoll">
           <span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span>
         </span>
-        <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <nav class="masthead-nav" aria-label="살펴보기">
+          <a href="#videos"><span class="glyph" aria-hidden="true">▶</span>동영상</a>
+          <a href="#keywords"><span class="glyph" aria-hidden="true">#</span>키워드</a>
+        </nav>
+        <a class="masthead-enter" data-enter data-signed-in="들어가기" href="/api/account/google/start?returnTo=%2Fmy">로그인</a>
       </header>
       <main class="hero">
         <div class="hero-copy">
@@ -26,6 +30,7 @@
           <p>8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요.</p>
           <a class="enter" id="enter" href="/api/account/google/start?returnTo=%2Fmy"><span class="play" aria-hidden="true"></span><span id="enterLabel">Google 계정으로 시작하기</span></a>
           <p class="entry-note" id="entryNote" role="status" hidden></p>
+          <a class="hero-more" href="#areas">동영상과 키워드, 무엇을 볼 수 있나요 <span aria-hidden="true">↓</span></a>
         </div>
         <div class="art" aria-hidden="true">
           <div class="receiver"><img src="/global-signal.webp" width="1536" height="1024" fetchpriority="high" alt=""></div>
@@ -33,5 +38,57 @@
       </main>
       <div class="frame-base" aria-hidden="true"></div>
     </div>
+    <main class="tour">
+      <section class="areas" id="areas" aria-labelledby="areasTitle">
+        <p class="kicker">두 갈래로 봅니다</p>
+        <h2 id="areasTitle">뜨는 <em>동영상</em>과,<br>그 안에서 찾은 <em>키워드</em>.</h2>
+        <div class="area-grid">
+          <article class="area area-videos" id="videos" aria-labelledby="videosTitle">
+            <header><span class="glyph" aria-hidden="true">▶</span><h3 id="videosTitle">동영상</h3><span class="area-no" aria-hidden="true">01</span></header>
+            <p class="area-lead">어느 나라에서 어떤 영상이 뜨는지, 조회수 순위로 확인합니다.</p>
+            <div class="mock mock-videos" aria-hidden="true">
+              <div><b>1</b><i class="thumb"></i><span><u style="--w:86%"></u><u style="--w:42%"></u></span><s style="--w:100%"></s></div>
+              <div><b>2</b><i class="thumb"></i><span><u style="--w:71%"></u><u style="--w:35%"></u></span><s style="--w:78%"></s></div>
+              <div><b>3</b><i class="thumb"></i><span><u style="--w:79%"></u><u style="--w:48%"></u></span><s style="--w:61%"></s></div>
+            </div>
+            <ul>
+              <li><strong>국가별 영상 순위</strong>8개국의 인기 영상을 조회수순으로, 일반 영상과 쇼츠를 나눠 봅니다.</li>
+              <li><strong>분야별 영상</strong>게임·음악·여행 등 20개 분야에서 국가와 분야가 확인된 영상만 모읍니다.</li>
+              <li><strong>채널별 제작 사례</strong>뜬 영상을 채널 단위로 묶어 제작 사례로 살펴봅니다.</li>
+            </ul>
+            <a class="area-enter" data-enter="/studio" href="/api/account/google/start?returnTo=%2Fstudio">동영상 보기 <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="area area-keywords" id="keywords" aria-labelledby="keywordsTitle">
+            <header><span class="glyph" aria-hidden="true">#</span><h3 id="keywordsTitle">키워드</h3><span class="area-no" aria-hidden="true">02</span></header>
+            <p class="area-lead">뜬 영상의 제목과 태그에서, 여러 채널이 함께 쓰는 표현을 찾습니다.</p>
+            <div class="mock mock-keywords" aria-hidden="true">
+              <div><b>1</b><u style="--w:46%"></u><s style="--w:92%"></s></div>
+              <div><b>2</b><u style="--w:31%"></u><s style="--w:77%"></s></div>
+              <div><b>3</b><u style="--w:58%"></u><s style="--w:64%"></s></div>
+              <div><b>4</b><u style="--w:38%"></u><s style="--w:49%"></s></div>
+            </div>
+            <ul>
+              <li><strong>추천 키워드</strong>여러 채널이 제목과 태그에 뚜렷하게 쓰는 표현을 점수로 보여줍니다.</li>
+              <li><strong>분야별 키워드 TOP 100</strong>분야마다 키워드 100개를 근거 영상과 함께 확인합니다.</li>
+              <li><strong>내 키워드 평가</strong>생각해 둔 키워드를 넣으면 실제 영상 성과로 100점 만점에 평가합니다.</li>
+            </ul>
+            <a class="area-enter" data-enter="/studio?view=keywords" href="/api/account/google/start?returnTo=%2Fstudio%3Fview%3Dkeywords">키워드 보기 <span aria-hidden="true">→</span></a>
+          </article>
+        </div>
+      </section>
+      <section class="facts" aria-label="수집 범위">
+        <dl>
+          <div><dt>수집 국가</dt><dd>8<small>개국</small></dd></div>
+          <div><dt>분야</dt><dd>20<small>개</small></dd></div>
+          <div><dt>국가별 하루 수집</dt><dd>1,000<small>편</small></dd></div>
+          <div><dt>정기 수집</dt><dd>09:00<small>매일</small></dd></div>
+        </dl>
+      </section>
+      <section class="closing" aria-labelledby="closingTitle">
+        <h2 id="closingTitle">추천 피드가 보여주지 않는 흐름을,<br><em>매일 아침</em> 확인하세요.</h2>
+        <a class="enter" data-enter data-signed-in="들어가기" href="/api/account/google/start?returnTo=%2Fmy"><span class="play" aria-hidden="true"></span><span>Google 계정으로 시작하기</span></a>
+      </section>
+    </main>
+    <footer class="landing-footer"><span class="wordmark" aria-hidden="true">everycoll<span class="brand-period">.</span></span><span>YouTube 공개 차트와 공개 영상 정보를 수집해 보여줍니다.</span></footer>
   </body>
 </html>

@@ -18,7 +18,7 @@ import { seoulDay } from './archive-date.mjs';
 const exec = promisify(execFile);
 const directory = path.dirname(fileURLToPath(import.meta.url));
 
-function createLocalArchive() {
+export function createLocalArchive() {
   const snapshot = path.join(directory, 'data', 'rankings.json');
   const refreshInterval = 15 * 60_000;
   const latestSnapshot = createLatestArchiveReader(snapshot, refresh, refreshInterval);

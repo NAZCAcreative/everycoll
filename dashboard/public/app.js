@@ -76,7 +76,9 @@ const filterControls = {
   category: el('filterCategory'),
 };
 const formatLinks = [...el('formatNav').querySelectorAll('[data-chart-format]')];
-const formatLabels = { shorts: '쇼츠', video: '동영상', unknown: '형식 미확인' };
+const formatLabels = { shorts: '쇼츠', video: '일반 영상', unknown: '형식 미확인' };
+// The studio has two areas. Keywords covers the country lists and each field's keyword list.
+const inKeywords = () => view === 'keywords' || (view === 'topics' && activeTopicList === 'keywords');
 const requestedFormat = params.get('format');
 let activeFormat = requestedFormat === 'all' ? '' : Object.hasOwn(formatLabels, requestedFormat) ? requestedFormat : 'video';
 let studioSearch = location.search;
@@ -1159,6 +1161,7 @@ function showTopicResults(previous) {
   const wordList = activeTopicList === 'keywords';
   const verified = activeTopicList === 'verified' && activeFormat === 'video';
   const creatorEdition = activeTopic === 'travel' && activeFormat === 'video';
+  el('topicLists').hidden = wordList;
   el('topicLists').querySelector('[data-list="verified"]').hidden = activeFormat !== 'video';
   el('topicLists').querySelector('[data-list="videos"]').textContent = creatorEdition ? '여행 채널 상위 20' : activeFormat === 'video' ? '일반 영상 상위 20' : '영상 순위';
   el('topicOrder').options[0].textContent = verified ? '누적 조회수순' : '기본 순위';
@@ -1360,15 +1363,24 @@ function syncView() {
   el('videoView').setAttribute('aria-pressed', String(view === 'videos'));
   el('topicView').setAttribute('aria-pressed', String(view === 'topics'));
   el('topicSection').hidden = view !== 'topics';
-  el('keywordView').setAttribute('aria-pressed', String(recommend));
   el('casesView').setAttribute('aria-pressed', String(view === 'cases'));
   el('countryTitle').textContent = countryName({ code: active });
   el('studioSubscribeLabel').textContent = countryName({ code: active }) + (view === 'topics' ? ' · 이 분야 구독' : ' 브리핑 구독');
-  el('keywordLists').hidden = !recommend;
-  for (const button of el('keywordLists').querySelectorAll('button[data-list]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.list === activeKeywordList));
+  const keywords = inKeywords();
+  document.body.dataset.section = keywords ? 'keywords' : 'videos';
+  el('sectionName').textContent = keywords ? '키워드' : '동영상';
+  el('sectionGlyph').textContent = keywords ? '#' : '▶';
+  for (const link of document.querySelectorAll('.brief-nav [data-nav]')) {
+    if ((link.dataset.nav === 'keywords') === keywords) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   }
-  const section = view === 'topics' ? '분야별 영상' : view === 'cases' ? '채널별 제작 사례' : displayingCollected() ? '수집 키워드' :
+  el('videoTabs').hidden = keywords;
+  el('keywordLists').hidden = !keywords;
+  for (const button of el('keywordLists').querySelectorAll('button[data-list]')) {
+    button.setAttribute('aria-pressed', String(recommend && button.dataset.list === activeKeywordList));
+  }
+  el('openTopicKeywords').setAttribute('aria-pressed', String(keywords && !recommend));
+  const section = view === 'topics' ? (keywords ? '분야별 키워드' : '분야별 영상') : view === 'cases' ? '채널별 제작 사례' : displayingCollected() ? '수집 키워드' :
     recommend ? '추천 키워드' : mode === 'live' ? '실시간 조회수 순위' : '조회수 순위';
   const formatName = formatLabels[activeFormat] || '전체';
   el('chartTitleLabel').textContent = [view === 'videos' && formatName, section].filter(Boolean).join(' ');
@@ -1413,9 +1425,10 @@ window.addEventListener('popstate', () => {
 
 for (const button of el('keywordLists').querySelectorAll('button[data-list]')) {
   button.onclick = () => {
-    if (activeKeywordList === button.dataset.list) return;
+    if (view === 'keywords' && activeKeywordList === button.dataset.list) return;
     activeKeywordList = button.dataset.list;
     el('recommendationSearch').value = '';
+    if (view !== 'keywords') return openView('keywords');
     updateChartAddress();
     syncView();
     applyFilters();
@@ -1470,17 +1483,30 @@ for (const button of el('topicLists').querySelectorAll('button')) {
     showTopicResults();
   };
 }
-for (const button of document.querySelectorAll('.view-switch button')) {
-  button.onclick = () => {
-    if (view === button.dataset.view) return;
-    const reload = view === 'topics' || button.dataset.view === 'topics';
-    view = button.dataset.view;
-    updateChartAddress();
-    if (reload) { showMode(); return; }
-    syncView();
-    clearChart();
-    applyFilters();
-  };
+function openView(next, topicList) {
+  const sameList = topicList === undefined || topicList === activeTopicList;
+  if (view === next && sameList) return;
+  const reload = view === 'topics' || next === 'topics';
+  view = next;
+  if (topicList !== undefined) activeTopicList = topicList;
+  updateChartAddress();
+  if (reload) { showMode(); return; }
+  syncView();
+  clearChart();
+  applyFilters();
+}
+for (const button of document.querySelectorAll('.view-switch button[data-view]')) {
+  button.onclick = () => openView(button.dataset.view, button.dataset.view === 'topics' && activeTopicList === 'keywords' ? 'verified' : undefined);
+}
+// The header's two areas switch in place here, without reloading the studio.
+for (const link of document.querySelectorAll('.brief-nav [data-nav]')) {
+  link.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const keywords = link.dataset.nav === 'keywords';
+    if (keywords === inKeywords()) return;
+    openView(keywords ? 'keywords' : 'videos');
+  });
 }
 for (const button of document.querySelectorAll('.mode-switch button')) {
   button.onclick = () => {
@@ -1491,8 +1517,8 @@ for (const button of document.querySelectorAll('.mode-switch button')) {
   };
 }
 el('refreshLive').onclick = () => view === 'topics' ? loadTopicChart() : loadLive();
-el('openTopicView').onclick = () => { activeTopicList = 'verified'; el('topicView').click(); };
-el('openTopicKeywords').onclick = () => { activeTopicList = 'keywords'; el('topicView').click(); };
+el('openTopicView').onclick = () => openView('topics', 'verified');
+el('openTopicKeywords').onclick = () => openView('topics', 'keywords');
 el('archiveCalendar').addEventListener('toggle', loadCalendarDates);
 scoreDay.onfocus = setScoreDayLimit;
 scoreDay.onchange = () => {
