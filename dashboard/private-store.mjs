@@ -7,7 +7,7 @@ const unavailable = () => Object.assign(new Error('unavailable'), { code: 'unava
 
 export async function privateStore(service, action, handle, settings) {
   // Member administration uses the account connection and its own entry point.
-  const account = ['account', 'admin', 'collection'].includes(service);
+  const account = ['account', 'admin', 'collection', 'activity'].includes(service);
   const url = (account && process.env.EVERYCOLL_ACCOUNT_DATABASE_URL) || process.env.EVERYCOLL_BRIEFING_DATABASE_URL
     || process.env.EVERYCOLL_DASHBOARD_DATABASE_URL;
   if (url) {
@@ -16,6 +16,7 @@ export async function privateStore(service, action, handle, settings) {
       ? await db.query('select everycoll.briefing_preview($1,$2,$3::date) as result', [settings.country,settings.topic,settings.date])
       : await db.query(service === 'admin' ? 'select everycoll.admin_access($1,$2,$3::jsonb) as result' :
         service === 'collection' ? 'select everycoll.collection_access($1,$2,$3::jsonb) as result' :
+        service === 'activity' ? 'select everycoll.activity_access($1,$2,$3::jsonb) as result' :
         account ? 'select everycoll.account_access($1,$2,$3::jsonb) as result' :
         'select everycoll.automatic_briefing($1,$2,$3::jsonb) as result', [action,handle,JSON.stringify(settings)]);
     return rows[0].result;

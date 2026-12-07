@@ -67,3 +67,36 @@ dialog.account-dialog {
   .load-bar::before { transition: none; }
 }
 .studio-intro h1 { word-break: keep-all; }
+/* A line that says something is being read, drawn as a live signal. */
+@keyframes wait-turn { to { transform: rotate(1turn); } }
+@keyframes wait-sweep { to { background-position: -200% 0, -200% 100%; } }
+.signal-wait {
+  --wait-glow: #d2fa62;
+  --wait-ink: color-mix(in srgb, currentColor 58%, transparent);
+  padding-bottom: 6px;
+  background-image: linear-gradient(100deg, var(--wait-ink) 38%, var(--wait-glow) 50%, var(--wait-ink) 62%), linear-gradient(90deg, transparent 32%, var(--wait-glow) 50%, transparent 68%);
+  background-size: 200% 100%, 200% 2px;
+  background-position: 0 0, 0 100%;
+  background-repeat: repeat, no-repeat;
+  -webkit-background-clip: text, border-box;
+  background-clip: text, border-box;
+  -webkit-text-fill-color: transparent;
+  animation: wait-sweep 1.7s linear infinite;
+}
+.signal-wait:not(button) { display: flex; align-items: center; gap: .55em; width: fit-content; max-width: 100%; }
+.signal-wait::before {
+  content: ''; flex: none; display: inline-block; width: .95em; height: .95em; margin: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 50%, var(--wait-glow));
+  -webkit-mask: radial-gradient(farthest-side, transparent 54%, #000 57%);
+  mask: radial-gradient(farthest-side, transparent 54%, #000 57%);
+  filter: drop-shadow(0 0 3px var(--wait-glow));
+  animation: wait-turn .85s linear infinite;
+}
+button.signal-wait::before { margin-right: .5em; vertical-align: -.12em; }
+.brief-home .signal-wait { --wait-glow: #2f9a12; --wait-ink: color-mix(in srgb, currentColor 88%, transparent); }
+.brief-home :is(.brief-news, .brief-header, .brief-tabs-bar, .primary-action, .sub-head) .signal-wait,
+.brief-home .signal-wait:is(.primary-action, .my-complete) { --wait-glow: #d2fa62; }
+@media (prefers-reduced-motion: reduce) {
+  .signal-wait { animation: none; -webkit-text-fill-color: currentColor; background-image: none; }
+  .signal-wait::before { animation: none; }
+}

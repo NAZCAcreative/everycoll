@@ -141,6 +141,22 @@
     if (!places.length) emptyRow(get('forecastRows'), 5, '아직 결과가 확인된 예측이 없습니다.');
     else get('forecastRows').replaceChildren(...places.map(item => row([[item.name + ' (' + item.code + ')'], [number(item.days), 'num'],
       [number(item.hits) + ' / ' + number(item.size), 'num'], [percent(item.hits, item.size), 'num'], [percent(item.hits50, item.size), 'num']])));
+    const activity = data.activity;
+    get('menuNote').textContent = activity ? '최근 30일 · 한국 시간' : '메뉴 사용 기록을 불러오지 못했습니다.';
+    const clicks = (activity?.days ?? []).map(item => ({day: item.day, value: Number(item.clicks), members: Number(item.members)}));
+    get('clickTotal').textContent = '합계 ' + number(clicks.reduce((sum, point) => sum + point.value, 0)) + '회';
+    if (clicks.length) bars('clickChart', 'clickRead', clicks, Math.max(1, ...clicks.map(point => point.value)),
+      point => shortDay(point.day) + ' · ' + number(point.value) + '회 · 회원 ' + number(point.members) + '명',
+      shortDay(clicks[0].day) + ' – ' + shortDay(clicks.at(-1).day) + ' · 막대에 올리면 그날 수치가 보입니다.');
+    else get('clickChart').replaceChildren();
+    const menus = (activity?.menus ?? []).map(item => ({...item, count: Number(item.clicks)}));
+    const most = Math.max(1, ...menus.map(item => item.count));
+    get('menuRanks').replaceChildren(...(menus.length ? menus.map(item => {
+      const line = element('li'), bar = element('span', undefined, 'admin-rank-bar');
+      bar.style.setProperty('--w', (item.count / most * 100).toFixed(1) + '%');
+      line.append(element('span', menuName(item.menu)), bar, element('span', number(item.count) + '회 · ' + number(item.members) + '명', 'num'));
+      return line;
+    }) : [element('li', '아직 기록된 클릭이 없습니다.', 'empty')]));
     const interests = data.interests ?? {};
     get('interestNote').textContent = '관심사를 설정한 회원 ' + number(interests.members ?? 0) + '명';
     ranks('interestCountries', interests.countries ?? [], item => item.name);
@@ -326,9 +342,23 @@
       [country(item.country)], [item.error || '—']])));
   }
 
+  // The menus as they are named on the pages.
+  const menuNames = {'nav-videos': '주 메뉴 · 동영상', 'nav-keywords': '주 메뉴 · 키워드', 'nav-briefing': '주 메뉴 · 브리핑', 'nav-my': '주 메뉴 · 내 페이지',
+    'nav-candidates': '주 메뉴 · 후보함', 'nav-admin': '주 메뉴 · 관리자', 'nav-account': '내 계정', 'nav-subscribe': '구독하기',
+    'open-studio': '차트 화면 열기', 'open-briefing': '브리핑 열기', 'open-my': '내 페이지 열기', 'open-admin': '관리자 열기',
+    'studio-videos': '영상 순위', 'studio-topics': '분야별 영상', 'studio-cases': '채널별 제작 사례',
+    'studio-keywords-recommended': '추천 키워드', 'studio-keywords-collected': '수집 키워드', 'studio-keywords-topics': '분야별 키워드',
+    'brief-discovery': '브리핑 · 급상승 영상', 'brief-forecast': '브리핑 · 키워드 예측', 'brief-preview': '브리핑 · 분야별 키워드',
+    'admin-overview': '관리자 · 개요', 'admin-collection': '관리자 · 수집', 'admin-members': '관리자 · 회원', 'admin-stats': '관리자 · 통계', 'admin-system': '관리자 · 시스템'};
+  const menuName = id => menuNames[id] ?? id;
   function memberRow(member) {
     const name = element('span', member.username);
-    name.append(element('span', member.id, 'admin-id'));
+    // The Google address appears after the member's next sign-in.
+    name.append(element('span', member.email || 'Google 계정은 다음 로그인 때 표시', 'admin-mail' + (member.email ? '' : ' none')), element('span', member.id, 'admin-id'));
+    const used = element('span', number(member.clicks ?? 0) + '회');
+    const top = (member.menus ?? []).slice(0, 3).map(item => menuName(item.menu) + ' ' + number(item.clicks)).join(' · ');
+    if (top) used.append(element('span', top, 'admin-id'));
+    used.title = (member.menus ?? []).map(item => menuName(item.menu) + ' ' + number(item.clicks) + '회').join('\n');
     const mark = member.admin ? state('관리자', 'good') : member.blocked ? state('차단됨', 'bad') : state('이용 중');
     const actions = element('div', undefined, 'admin-actions');
     if (!member.admin && member.id !== actor) {
@@ -343,7 +373,7 @@
       if (member.blocked) add('차단 해제', 'unblock', '차단 해제', member.username + ' 회원이 다시 로그인할 수 있게 합니다.');
       else add('차단', 'block', '회원 차단', member.username + ' 회원을 로그아웃하고 다시 로그인하지 못하게 합니다.');
     }
-    return row([[name], [when(member.createdAt, day)], [when(member.lastLogin)], [number(member.sessions), 'num'],
+    return row([[name], [when(member.createdAt, day)], [when(member.lastLogin)], [member.lastClickAt ? when(member.lastClickAt) : '—'], [used], [number(member.sessions), 'num'],
       [number(member.candidates), 'num'], [member.briefingCountry ? country(member.briefingCountry) : '—'], [mark], [actions]]);
   }
   async function loadMembers(reset) {
@@ -353,7 +383,7 @@
     if (reset) get('memberRows').replaceChildren(...rows);
     else get('memberRows').append(...rows);
     loaded += data.members.length;
-    if (!loaded) emptyRow(get('memberRows'), 8, term ? '검색 결과가 없습니다.' : '회원이 없습니다.');
+    if (!loaded) emptyRow(get('memberRows'), 10, term ? '검색 결과가 없습니다.' : '회원이 없습니다.');
     get('memberNote').textContent = (term ? '검색 결과 ' : '전체 ') + number(data.total) + '명 중 ' + number(loaded) + '명 표시';
     get('memberMore').hidden = loaded >= data.total || !data.members.length;
   }

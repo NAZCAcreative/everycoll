@@ -1,4 +1,4 @@
-param([ValidateSet('briefing','account','admin','collection')][string]$Store='briefing')
+param([ValidateSet('briefing','account','admin','collection','activity')][string]$Store='briefing')
 $ErrorActionPreference = 'Stop'
 try {
     # User inputs travel over stdin and are decoded as JSON inside fixed read/write calls.
@@ -7,7 +7,8 @@ try {
     if ($encoded.Length -gt $maxEncoded -or $encoded -cnotmatch '^[A-Za-z0-9+/]+={0,2}$') { throw 'Invalid payload' }
     $operation = if ($Store -eq 'account') { "everycoll.account_access(p->>'action',p->>'handle',p->'settings')" }
     elseif ($Store -eq 'admin') { "everycoll.admin_access(p->>'action',p->>'handle',p->'settings')" }
-    elseif ($Store -eq 'collection') { "everycoll.collection_access(p->>'action',p->>'handle',p->'settings')" } else {
+    elseif ($Store -eq 'collection') { "everycoll.collection_access(p->>'action',p->>'handle',p->'settings')" }
+    elseif ($Store -eq 'activity') { "everycoll.activity_access(p->>'action',p->>'handle',p->'settings')" } else {
         "case when p->>'action'='preview' then everycoll.briefing_preview(p#>>'{settings,country}',p#>>'{settings,topic}',(p#>>'{settings,date}')::date) else everycoll.automatic_briefing(p->>'action',p->>'handle',p->'settings') end"
     }
     $sql = "with input as (select convert_from(decode('$encoded','base64'),'UTF8')::jsonb as p) select $operation as result from input"

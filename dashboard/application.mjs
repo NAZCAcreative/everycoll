@@ -38,13 +38,13 @@ function send(req, res, status, type, content, headers = {}) {
 
 export function createDashboard({ archive, hosted = false, localTopics, readArchiveBriefing = hosted,
   readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper(),
-  accounts = createAccounts({hosted}), adminStorage, countries = createCollectionCountries() }) {
+  accounts = createAccounts({hosted}), adminStorage, activityStorage, countries = createCollectionCountries() }) {
   const refreshInterval = 15 * 60_000;
   const localPages = new WeakMap();
   const pendingTopicReads = new Map();
   const topicHistory = new Map();
   const discoveryCache = new Map();
-  const handleAdmin = createAdmin({accounts, archive, hosted, countries, ...(adminStorage && {storage:adminStorage})});
+  const handleAdmin = createAdmin({accounts, archive, hosted, countries, ...(adminStorage && {storage:adminStorage}), ...(activityStorage && {activity:activityStorage})});
   const handleBriefing = createBriefingHandler({
     hosted,
     visibleCountries: countries.visible,

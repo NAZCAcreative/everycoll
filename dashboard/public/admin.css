@@ -111,3 +111,7 @@ dialog.admin-confirm { width: min(400px, calc(100% - 24px)); padding: 24px; bord
 }
 .admin-bars span { max-width: 44px; }
 .admin-tiles + .admin-chart { margin-top: 12px; }
+.admin-mail { display: block; color: #33402a; font-size: .8rem; overflow-wrap: anywhere; }
+.admin-mail.none { color: #7a8271; font-size: .74rem; }
+#menuRanks li { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr) 7.5rem; }
+#menuRanks .num { white-space: nowrap; }

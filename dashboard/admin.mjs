@@ -9,11 +9,16 @@ const memberActions = { block:'block', unblock:'unblock', signOut:'sign_out' };
 // The database confirms the administrator on every call, so nothing here
 // depends on what the browser or a reused session says about the caller.
 export function createAdmin({ accounts, archive, hosted = false, countries,
-  storage = (action, token, data) => privateStore('admin', action, token, data),
+  storage,
+  // What members open; the pages still work when these figures cannot be read. A caller
+  // that supplies its own store and no activity store gets none.
+  activity,
   publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN,
   // The plan's disk and the API project's daily allowance; both are shown as the full scale.
   databaseLimit = Number(process.env.EVERYCOLL_DATABASE_LIMIT_GB) || 8,
   quotaLimit = Number(process.env.EVERYCOLL_YOUTUBE_DAILY_QUOTA) || 10_000 } = {}) {
+  activity ??= storage ? async () => null : (action, token, data) => privateStore('activity', action, token, data);
+  storage ??= (action, token, data) => privateStore('admin', action, token, data);
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
   function checked(result) {
     if (!result || result.error) throw requestError(result?.error || 'unavailable');
@@ -65,7 +70,9 @@ export function createAdmin({ accounts, archive, hosted = false, countries,
         const names = new Map(catalog.countries.map(country => [country.code, country.name]));
         const topics = new Map(catalog.videoTopics.map(topic => [topic.id, topic.label ?? topic.name ?? topic.id]));
         const named = entry => ({ ...entry, name:names.get(entry.code) ?? entry.code });
-        return respond(res, 200, { ...report,
+        const menus = await Promise.resolve().then(() => activity('report', token, { actor }))
+          .then(result => result?.error ? null : result).catch(() => null);
+        return respond(res, 200, { ...report, ...(menus && { activity:menus }),
           interests:{ ...report.interests, countries:(report.interests?.countries ?? []).map(named),
             topics:(report.interests?.topics ?? []).map(entry => ({ ...entry, name:topics.get(entry.id) ?? entry.id })) },
           forecast:{ ...report.forecast, countries:(await (countries ? countries.visible(report.forecast?.countries ?? []) :
@@ -91,7 +98,13 @@ export function createAdmin({ accounts, archive, hosted = false, countries,
         const offset = Number(params.get('offset') ?? 0);
         if (search.length > 60 || /\p{Cc}/u.test(search) || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000)
           throw requestError('invalid_request');
-        return respond(res, 200, checked(await storage('members', token, { actor, search, offset, limit:50 })));
+        const page = checked(await storage('members', token, { actor, search, offset, limit:50 }));
+        const used = await Promise.resolve().then(() => activity('members', token, { actor, ids:(page.members ?? []).map(member => member.id) }))
+          .then(result => result?.members ?? null).catch(() => null);
+        if (!used) return respond(res, 200, page);
+        return respond(res, 200, { ...page, members:(page.members ?? []).map(member => ({ ...member,
+          email:used[member.id]?.email ?? null, lastClickAt:used[member.id]?.lastClickAt ?? null,
+          clicks:used[member.id]?.clicks ?? 0, menus:used[member.id]?.menus ?? [] })) });
       }
       const data = await readInput(req);
       if (!data || typeof data.id !== 'string' || !/^[0-9a-f-]{36}$/.test(data.id) || !Object.hasOwn(memberActions, data.action))

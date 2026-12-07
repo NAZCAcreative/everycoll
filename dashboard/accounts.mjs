@@ -57,10 +57,20 @@ function importEntries(entries) {
   });
 }
 
-export function createAccounts({storage = (action, token, data) => privateStore('account',action,token,data),
+// The menus whose use is counted: the main menu, each page's opening and the tabs inside the pages.
+const menus = new Set(['nav-videos','nav-keywords','nav-briefing','nav-my','nav-candidates','nav-admin','nav-account','nav-subscribe',
+  'open-studio','open-briefing','open-my','open-admin','studio-videos','studio-topics','studio-cases',
+  'studio-keywords-recommended','studio-keywords-collected','studio-keywords-topics','brief-discovery','brief-forecast','brief-preview',
+  'admin-overview','admin-collection','admin-members','admin-stats','admin-system']);
+
+// Activity is recorded in the same store as the accounts; a caller that supplies its own
+// account store and no activity store records none.
+export function createAccounts({storage, activity,
   now = Date.now, publicOrigin = process.env.EVERYCOLL_PUBLIC_ORIGIN, hosted = false, google,
   adminEmails = process.env.EVERYCOLL_ADMIN_EMAILS} = {}) {
   // Google-verified addresses that administer the service, separated by commas.
+  activity ??= storage ? null : (action, token, data) => privateStore('activity',action,token,data);
+  storage ??= (action, token, data) => privateStore('account',action,token,data);
   const admins = new Set((adminEmails || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
   const members = new Map();
   const expectedOrigin = publicOrigin ? new URL(publicOrigin).origin : null;
@@ -117,7 +127,7 @@ export function createAccounts({storage = (action, token, data) => privateStore(
     // Google is the only sign-in method; password accounts are no longer served.
     const methods = {session:['GET'],logout:['POST'],
       'google/start':['GET'],'google/callback':['GET'],
-      candidates:['GET','POST','PATCH','DELETE'],'candidates/import':['POST'],interests:['GET','PUT']};
+      candidates:['GET','POST','PATCH','DELETE'],'candidates/import':['POST'],interests:['GET','PUT'],activity:['POST']};
     const allowed = Object.hasOwn(methods,action) && methods[action];
     if (!allowed) return respond(res,404,{error:'not_found'});
     if (!allowed.includes(req.method)) return respond(res,405,{error:'method'},{Allow:allowed.join(', ')});
@@ -139,6 +149,8 @@ export function createAccounts({storage = (action, token, data) => privateStore(
           }));
           if (oldToken) members.delete(oldToken);
           if (!owner.id || !owner.username) throw requestError('unavailable');
+          // The address is kept for administrators to tell members apart; signing in does not depend on it.
+          if (email && activity) await Promise.resolve().then(() => activity('email', hash(token), {email})).catch(() => {});
           return cookie(req, token)['Set-Cookie'];
         });
       }
@@ -152,6 +164,13 @@ export function createAccounts({storage = (action, token, data) => privateStore(
       if (!oldToken) throw requestError('signed_out');
       const actor = req.headers['x-everycoll-account'];
       if (typeof actor !== 'string' || !/^[0-9a-f-]{36}$/.test(actor)) throw requestError('different_account');
+      if (action === 'activity') {
+        const data = await readInput(req, 1024);
+        if (!data || typeof data.menu !== 'string' || !menus.has(data.menu)) throw requestError('invalid_entry');
+        take('activity/'+oldToken, 600);
+        if (activity) checked(await activity('click', oldToken, {menu:data.menu}));
+        return respond(res,200,{ok:true});
+      }
       const op = action === 'interests' ? (req.method === 'GET' ? 'interests' : 'save_interests') :
         action.endsWith('/import') ? 'import' : ({GET:'candidates',POST:'add',PATCH:'edit',DELETE:'remove'})[req.method];
       let fields = {};

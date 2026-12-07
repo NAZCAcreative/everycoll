@@ -76,6 +76,24 @@
     root.classList.remove('is-loading');
   }
 
+  // Any line that says something is being read ("… 중…") is drawn as a live signal:
+  // a turning scan ring, light passing through the words and a beam under them.
+  const waiting = /(?:중…|중\.\.\.|불러오는 중|불러오는 중입니다\.)$/;
+  function mark(node) {
+    if (node?.nodeType !== 1 || node.childElementCount) return;
+    const text = node.textContent.trim();
+    node.classList.toggle('signal-wait', text.length <= 60 && waiting.test(text));
+  }
+  new MutationObserver(changes => {
+    for (const change of changes) {
+      mark(change.type === 'characterData' ? change.target.parentElement : change.target);
+      for (const added of change.addedNodes) {
+        mark(added);
+        if (added.nodeType === 1) for (const inner of added.querySelectorAll('p, div, span, small, strong, h2, h3, button, li, td, summary')) mark(inner);
+      }
+    }
+  }).observe(document, {subtree: true, childList: true, characterData: true});
+
   const read = window.fetch;
   window.fetch = function (input, options) {
     let path = '';
