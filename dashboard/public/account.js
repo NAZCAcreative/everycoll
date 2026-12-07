@@ -74,6 +74,7 @@ window.EverycollAccount = (() => {
     user = next; known = confirmed;
     for (const el of openers) el.textContent = user ? '내 계정' : '로그인';
     showAdminLink();
+    if (confirmed) try { sessionStorage.setItem('everycoll-admin', user?.admin === true ? '1' : '0'); } catch {}
     // These pages are for signed-in members; a confirmed sign-out returns to the entry page.
     if (confirmed && !user && !leaving) {
       leaving = true;
@@ -84,10 +85,10 @@ window.EverycollAccount = (() => {
       window.dispatchEvent(new CustomEvent('everycoll-account-change', {detail:{user, known}}));
     }
   }
-  function showAdminLink() {
+  function showAdminLink(admin = user?.admin === true) {
     const nav = document.querySelector('.brief-nav');
     let link = nav?.querySelector('[data-admin-link]');
-    if (!nav || Boolean(link) === (user?.admin === true)) return;
+    if (!nav || Boolean(link) === admin) return;
     if (link) return link.remove();
     link = document.createElement('a');
     link.href = '/admin';
@@ -120,6 +121,8 @@ window.EverycollAccount = (() => {
     return check;
   }
   const ready = refresh().catch(() => {});
+  // The menu starts as it was on the last page, so it does not shift when the session is confirmed.
+  try { if (sessionStorage.getItem('everycoll-admin') === '1') showAdminLink(true); } catch {}
   async function current() {
     await ready;
     if (inFlight) await inFlight;
@@ -209,17 +212,35 @@ window.EverycollAccount = (() => {
     }
   } catch {}
   // A notice the administrator switched on sits above every member page.
-  ready.then(async () => {
-    const header = document.querySelector('.brief-header');
-    if (!user || !header) return;
-    const data = await fetch('/api/notice', {credentials:'same-origin', cache:'no-store'})
-      .then(response => response.ok ? response.json() : null).catch(() => null);
-    if (!data?.notice?.message) return;
-    const bar = document.createElement('p');
-    bar.className = 'site-notice' + (data.notice.level === 'warn' ? ' warn' : '');
-    bar.setAttribute('role', 'status');
-    bar.textContent = data.notice.message;
-    header.before(bar);
-  });
+  const header = document.querySelector('.brief-header');
+  if (header) {
+    // The notice seen on the last page is in place from the start, so a page does not jump when the answer arrives.
+    let bar = null;
+    function show(notice, arriving) {
+      if (!notice?.message) { bar?.remove(); bar = null; return; }
+      if (!bar) {
+        bar = document.createElement('p');
+        bar.setAttribute('role', 'status');
+        header.before(bar);
+        if (arriving) bar.classList.add('arriving');
+      }
+      bar.className = 'site-notice' + (notice.level === 'warn' ? ' warn' : '') + (bar.classList.contains('arriving') ? ' arriving' : '');
+      bar.textContent = notice.message;
+    }
+    let kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem('everycoll-notice') ?? 'null'); } catch {}
+    show(kept, false);
+    ready.then(async () => {
+      if (!user) return show(null, false);
+      const data = await fetch('/api/notice', {credentials:'same-origin', cache:'no-store'})
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      if (!data) return;
+      show(data.notice, true);
+      try {
+        if (data.notice?.message) sessionStorage.setItem('everycoll-notice', JSON.stringify({level:data.notice.level, message:data.notice.message}));
+        else sessionStorage.removeItem('everycoll-notice');
+      } catch {}
+    });
+  }
   return {get user() { return user; }, get known() { return known; }, ready, current, refresh, memberRequest};
 })();

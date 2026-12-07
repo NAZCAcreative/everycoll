@@ -14,6 +14,7 @@
     <script src="/loading.js"></script>
     <script src="/account.js" defer></script>
     <script src="/candidates.js" defer></script>
+    <script src="/briefing-tabs.js" defer></script>
     <script src="/briefing.js" defer></script>
     <script src="/briefing-news.js" defer></script>
     <script src="/briefing-forecast.js" defer></script>
@@ -25,12 +26,21 @@
       <div class="brief-width header-inner">
         <a class="wordmark" href="/" aria-label="Everycoll 홈"><span class="signal-mark" aria-hidden="true"><i></i><i></i><i></i></span>everycoll<span class="brand-period">.</span></a>
         <nav class="brief-nav" aria-label="주 메뉴"><a class="nav-section" data-nav="videos" href="/studio"><span class="nav-glyph" aria-hidden="true">▶</span>동영상</a><a class="nav-section" data-nav="keywords" href="/studio?view=keywords"><span class="nav-glyph" aria-hidden="true">#</span>키워드</a><span class="nav-rule" aria-hidden="true"></span><a href="/briefing" aria-current="page">브리핑</a><a href="/my">내 페이지</a><button type="button" data-open-candidates aria-haspopup="dialog" aria-controls="candidateBoard">후보함</button></nav>
-        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">로그인</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
+        <div class="header-actions"><button class="header-account" type="button" data-open-account aria-haspopup="dialog" aria-controls="accountDialog">내 계정</button><button class="header-sub" type="button" data-subscribe><span data-header-sub-label>구독하기</span><span aria-hidden="true">↗</span></button></div>
       </div>
     </header>
     <main id="briefing" tabindex="-1">
       <h1 class="brief-visually-hidden">유튜브 트렌드 브리핑</h1>
-      <section class="brief-news" id="discovery" aria-labelledby="newsTitle">
+      <div class="brief-tabs-bar">
+        <div class="brief-width">
+          <div class="brief-tabs" role="tablist" aria-label="브리핑 구성">
+            <button type="button" role="tab" id="tabDiscovery" data-brief-tab="discovery" aria-controls="discovery" aria-selected="true"><b>급상승 영상</b><small>오늘 가장 빠르게 뜨는 영상</small></button>
+            <button type="button" role="tab" id="tabForecast" data-brief-tab="forecast" aria-controls="forecast" aria-selected="false" tabindex="-1"><b>키워드 예측</b><small>다음 날 상위 키워드와 적중률</small></button>
+            <button type="button" role="tab" id="tabPreview" data-brief-tab="preview" aria-controls="preview" aria-selected="false" tabindex="-1"><b>분야별 키워드</b><small>20개 분야의 키워드와 근거 영상</small></button>
+          </div>
+        </div>
+      </div>
+      <section class="brief-news brief-panel" id="discovery" role="tabpanel" aria-labelledby="tabDiscovery" aria-busy="true">
         <div class="brief-width">
           <div class="news-head">
             <div>
@@ -43,6 +53,8 @@
             </div>
           </div>
           <p id="newsNote" class="news-note" role="status"></p>
+          <div class="panel-wait" aria-hidden="true"><div class="wait-tiles"><i></i><i></i><i></i><i></i></div><div class="wait-split"><i class="wait-block"></i><div class="wait-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+          <div class="panel-body">
           <dl id="newsFigures" class="news-figures" hidden></dl>
           <div id="newsTop" class="news-top" hidden>
             <article id="newsLead" class="news-lead" aria-labelledby="newsLeadTitle"></article>
@@ -70,9 +82,10 @@
               <ul id="newsEventList" class="news-events"></ul>
             </section>
           </div>
+          </div>
         </div>
       </section>
-      <section class="brief-forecast" id="forecast" aria-labelledby="forecastTitle">
+      <section class="brief-forecast brief-panel" id="forecast" role="tabpanel" aria-labelledby="tabForecast" aria-busy="true" hidden>
         <div class="brief-width">
           <div class="preview-title-row">
             <div>
@@ -85,7 +98,8 @@
               <span class="preview-country"><select id="forecastCountry" aria-label="예측할 국가"></select></span>
             </div>
           </div>
-          <div class="forecast-body">
+          <div class="panel-wait" aria-hidden="true"><div class="wait-split"><div class="wait-lines wait-pair"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wait-lines"><i></i><i></i><i></i><i class="wait-block"></i></div></div></div>
+          <div class="forecast-body panel-body">
             <ol id="forecastList" class="forecast-list"></ol>
             <aside class="forecast-score" aria-labelledby="forecastScoreTitle">
               <h3 id="forecastScoreTitle">예측 정확도</h3>
@@ -98,7 +112,7 @@
           </div>
         </div>
       </section>
-      <section class="brief-preview" id="preview" aria-labelledby="previewTitle">
+      <section class="brief-preview brief-panel" id="preview" role="tabpanel" aria-labelledby="tabPreview" aria-busy="true" hidden>
         <div class="brief-width">
           <div class="preview-title-row">
             <div><h2 id="previewTitle">분야별 키워드</h2>
@@ -118,7 +132,8 @@
             </div>
             <label class="more-topics"><select id="previewTopic" aria-label="전체 20개 분야에서 선택"><option value="">전체 분야</option></select></label>
           </div>
-          <div id="previewResult" class="preview-result" aria-busy="true">
+          <div class="panel-wait" aria-hidden="true"><div class="wait-split"><div class="wait-lines wait-tall"><i></i><i></i><i></i><i></i></div><i class="wait-block"></i></div></div>
+          <div id="previewResult" class="preview-result panel-body" aria-busy="true">
             <div class="preview-list">
               <div class="preview-list-heading">
                 <h3 id="previewListTitle">게임 키워드</h3>

@@ -20,6 +20,11 @@
     return el;
   }
 
+  // The list is shown once, complete; until then its place holds a sketch of it.
+  function busy(state) {
+    for (const id of ['preview','previewResult']) get(id).setAttribute('aria-busy',String(state));
+  }
+
   function setCatalog(countries, topics) {
     if (!Array.isArray(countries) || !Array.isArray(topics)) return;
     countrySelect.replaceChildren(...countries.map(c => new Option(c.name, c.code)));
@@ -116,8 +121,8 @@
       li.append(button);
       return li;
     }));
-    get('previewResult').setAttribute('aria-busy','false');
     if (words.length || examples.length) selectPreview(0);
+    busy(false);
   }
 
   async function load({reload = false} = {}) {
@@ -136,7 +141,7 @@
     get('previewDate').textContent = '';
     get('previewStatus').hidden = false;
     get('previewStatus').textContent = '분야별 키워드를 불러오는 중…';
-    get('previewResult').setAttribute('aria-busy','true');
+    busy(true);
     const key = [country,topic,selectedDay].join('/');
     if (reload) cache.delete(key);
     const cached = cache.get(key);
@@ -169,7 +174,7 @@
       render(data.chart);
     } catch {
       if (request !== current) return;
-      get('previewResult').setAttribute('aria-busy','false');
+      busy(false);
       get('previewStatus').textContent = '브리핑 기록을 불러오지 못했습니다.';
       const retry = newElement('button','','다시 불러오기'); retry.type = 'button'; retry.onclick = load;
       get('previewStatus').append(retry);

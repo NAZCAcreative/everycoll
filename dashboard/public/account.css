@@ -35,6 +35,9 @@ dialog.account-dialog {
 }
 .site-notice { margin: 0; padding: 10px clamp(22px, 6vw, 96px); background: #d2fa62; color: #1a210f; font: 650 .88rem/1.5 Inter, 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
 .site-notice.warn { background: #f4c95d; color: #2b1d00; }
+@keyframes notice-in { from { max-height: 0; padding-block: 0; opacity: 0; } to { max-height: 8em; } }
+.site-notice.arriving { overflow: hidden; animation: notice-in .4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .site-notice.arriving { animation: none; } }
 .site-notice.warn::before { content: '점검 안내 · '; font-weight: 800; }
 
 /* Reading data: a bar on top, the logo's bars moving, a short note, and rows taking shape. */

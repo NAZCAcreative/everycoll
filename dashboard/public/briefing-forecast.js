@@ -8,6 +8,8 @@
   const picker = get('forecastCountry');
   const names = new Map();
   let pending, latest = null;
+  // The forecast is shown once, complete; until then its place holds a sketch of it.
+  const busy = state => get('forecast')?.setAttribute('aria-busy', String(state));
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -73,6 +75,7 @@
     const request = new AbortController();
     pending = request;
     get('forecastNote').textContent = '예측을 불러오는 중…';
+    busy(true);
     try {
       const response = await fetch('/api/keyword-forecast?' + new URLSearchParams({country: picker.value, ...(day && {date: day})}), {signal: request.signal});
       if (!response.ok) throw new Error('unavailable');
@@ -87,6 +90,8 @@
       show(report);
     } catch {
       if (!request.signal.aborted) get('forecastNote').textContent = '예측을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    } finally {
+      if (request === pending) busy(false);
     }
   }
   picker.onchange = () => load();
@@ -101,6 +106,6 @@
     }));
     if (names.has('KR')) picker.value = 'KR';
     if (countries.length) load();
-    else get('forecastNote').textContent = '예측을 불러오지 못했습니다.';
-  }).catch(() => { get('forecastNote').textContent = '예측을 불러오지 못했습니다.'; });
+    else { busy(false); get('forecastNote').textContent = '예측을 불러오지 못했습니다.'; }
+  }).catch(() => { busy(false); get('forecastNote').textContent = '예측을 불러오지 못했습니다.'; });
 })();

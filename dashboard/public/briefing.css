@@ -17,15 +17,15 @@
 .brief-skip:focus { top: .5rem; }
 .brief-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .brief-header { background: var(--brief-dark); color: #f6f7ee; border-bottom: 1px solid #30332d; font-family: var(--brief-type); }
-.header-inner { display: flex; align-items: center; gap: clamp(30px,5vw,84px); min-height: 70px; }
+.header-inner { display: flex; align-items: center; gap: clamp(18px,4vw,84px); min-height: 70px; }
 .wordmark { display: inline-flex; align-items: center; color: #f5f6ee; font: 790 31px/.95 var(--brief-type); letter-spacing: -.082em; }
 .brand-period { color: var(--brief-lime); }
 .signal-mark { display: inline-flex; align-items: flex-end; gap: 3px; height: 25px; margin: 0 11px 0 2px; transform: skewX(-14deg); }
 .signal-mark i { width: 6px; height: 11px; background: var(--brief-lime); border-radius: 1px; }
 .signal-mark i:nth-child(2) { height: 18px; }
 .signal-mark i:nth-child(3) { height: 25px; }
-.brief-nav { display: flex; gap: 29px; align-self: stretch; }
-.brief-nav a { position: relative; display: grid; align-items: center; color: #aeb3a8; font-size: .88rem; font-weight: 650; }
+.brief-nav { display: flex; gap: clamp(14px,2.2vw,29px); align-self: stretch; }
+.brief-nav a { position: relative; display: grid; align-items: center; color: #aeb3a8; font-size: .88rem; font-weight: 650; white-space: nowrap; }
 .brief-nav a:hover, .brief-nav [aria-current] { color: #f1f3e9; }
 .brief-nav [aria-current]::after { content: ''; position: absolute; bottom: -1px; height: 2px; left: 0; right: 0; background: var(--brief-lime); }
 /* Videos and keywords are the two areas of the service; the menu sets them apart from the rest. */
@@ -306,4 +306,48 @@ body[data-section="keywords"] .studio-intro::after { content: '#'; position: abs
 @media (max-width: 860px) {
   .forecast-body { grid-template-columns: minmax(0,1fr); }
   .forecast-list { grid-template-columns: minmax(0,1fr); grid-auto-flow: row; grid-template-rows: none; }
+}
+/* The briefing's three parts, one shown at a time. */
+.brief-tabs-bar { position: sticky; top: 0; z-index: 15; background: var(--brief-dark); border-bottom: 1px solid #30332d; }
+.brief-tabs { display: flex; gap: clamp(4px,1.6vw,22px); overflow-x: auto; scrollbar-width: none; }
+.brief-tabs button { position: relative; flex: none; display: grid; gap: 2px; min-height: 62px; padding: 11px clamp(10px,1.4vw,18px) 12px; border: 0; background: transparent; color: #aeb3a8; font-family: var(--brief-type); text-align: left; cursor: pointer; }
+.brief-tabs button:first-child { padding-left: 0; }
+.brief-tabs b { font-size: 1.04rem; font-weight: 780; letter-spacing: -.04em; white-space: nowrap; }
+.brief-tabs small { font-size: .76rem; font-weight: 550; white-space: nowrap; }
+.brief-tabs button:hover b { color: #f1f3e9; }
+.brief-tabs button[aria-selected=true] { color: #d3d8c9; }
+.brief-tabs button[aria-selected=true] b { color: var(--brief-lime); }
+.brief-tabs button[aria-selected=true]::after { content: ''; position: absolute; inset: auto clamp(10px,1.4vw,18px) -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--brief-lime); }
+.brief-tabs button:first-child[aria-selected=true]::after { left: 0; }
+.brief-tabs button:focus-visible { outline: 2px solid var(--brief-lime); outline-offset: -3px; }
+.brief-panel { min-height: 68vh; scroll-margin-top: 62px; }
+.brief-panel[hidden] { display: none; }
+/* A part appears once, complete. Until then a sketch of it holds its place. */
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes panel-sheen { to { background-position: -200% 0; } }
+.brief-panel[aria-busy=true] .panel-body, .brief-panel:not([aria-busy=true]) .panel-wait { display: none; }
+.brief-panel .panel-body { animation: panel-in .28s ease-out; }
+.panel-wait { display: grid; gap: clamp(22px,3vw,40px); margin-top: clamp(22px,2.6vw,36px); }
+.panel-wait i { display: block; border-radius: 7px; background: linear-gradient(90deg, rgb(128 136 116 / .16) 25%, rgb(128 136 116 / .32) 50%, rgb(128 136 116 / .16) 75%) 0 0 / 200% 100%; animation: panel-sheen 1.5s linear infinite; }
+.wait-tiles { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px; }
+.wait-tiles i { height: 74px; }
+.wait-split { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: clamp(26px,4vw,64px); align-items: start; }
+.wait-block { aspect-ratio: 16/9; border-radius: 12px !important; }
+.wait-lines { display: grid; gap: 14px; }
+.wait-lines > i { height: 34px; }
+.wait-lines > i:nth-child(3n+2) { width: 86%; }
+.wait-lines > i:nth-child(3n) { width: 68%; }
+.wait-lines > .wait-block { width: 100%; height: auto; aspect-ratio: 16/6; }
+.wait-pair { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: clamp(20px,3vw,44px); }
+.wait-tall > i { height: 62px; }
+.brief-forecast .wait-split { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+@media (max-width: 860px) {
+  .wait-split, .brief-forecast .wait-split { grid-template-columns: minmax(0,1fr); }
+  .wait-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .brief-tabs small { display: none; }
+  .brief-tabs button { min-height: 50px; }
+  .brief-panel { scroll-margin-top: 50px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-wait i, .brief-panel .panel-body { animation: none; }
 }

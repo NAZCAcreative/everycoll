@@ -186,7 +186,12 @@
     pending?.abort();
     const request = new AbortController();
     pending = request;
-    get('newsNote').textContent = '관측 기록을 불러오는 중…';
+    for (const id of ['newsFigures', 'newsTop', 'newsSurges', 'newsPlaces', 'newsShared', 'newsEvents']) get(id).hidden = true;
+    // The whole briefing appears at once; until then its place holds a sketch of it.
+    get('discovery').setAttribute('aria-busy', 'true');
+    get('newsTitle').textContent = '오늘의 급상승 영상을 모으는 중…';
+    get('newsDay').textContent = (day || kstDay(0)).replaceAll('-', '.') + ' 브리핑';
+    get('newsNote').textContent = '';
     try {
       let report = await read(day, request.signal), fallback = false;
       // Early in the day nothing has been observed twice yet; the latest day with a rise is the news.
@@ -207,6 +212,8 @@
         get('newsTitle').textContent = '브리핑을 불러오지 못했습니다.';
         get('newsNote').textContent = '잠시 후 다시 시도해 주세요.';
       }
+    } finally {
+      if (request === pending) get('discovery').setAttribute('aria-busy', 'false');
     }
   }
 

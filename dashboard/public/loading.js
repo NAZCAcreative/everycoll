@@ -44,7 +44,11 @@
       row.append(document.createElement('i'), document.createElement('b'), document.createElement('span'), document.createElement('em'));
       skeleton.append(row);
     }
-    anchor.after(skeleton);
+    // The rows take shape where the list will be, below the notes that are already on the page.
+    const score = document.getElementById('scoreSection'), list = document.getElementById('analysisFilters');
+    if (score && !score.hidden) score.after(skeleton);
+    else if (list) list.before(skeleton);
+    else anchor.after(skeleton);
   }
   function start() {
     if (active++ > 0) return;
