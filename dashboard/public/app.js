@@ -1364,7 +1364,6 @@ function syncView() {
   el('topicView').setAttribute('aria-pressed', String(view === 'topics'));
   el('topicSection').hidden = view !== 'topics';
   el('casesView').setAttribute('aria-pressed', String(view === 'cases'));
-  el('countryTitle').textContent = countryName({ code: active });
   el('studioSubscribeLabel').textContent = countryName({ code: active }) + (view === 'topics' ? ' · 이 분야 구독' : ' 브리핑 구독');
   const keywords = inKeywords();
   document.body.dataset.section = keywords ? 'keywords' : 'videos';
@@ -1383,7 +1382,13 @@ function syncView() {
   const section = view === 'topics' ? (keywords ? '분야별 키워드' : '분야별 영상') : view === 'cases' ? '채널별 제작 사례' : displayingCollected() ? '수집 키워드' :
     recommend ? '추천 키워드' : mode === 'live' ? '실시간 조회수 순위' : '조회수 순위';
   const formatName = formatLabels[activeFormat] || '전체';
-  el('chartTitleLabel').textContent = [view === 'videos' && formatName, section].filter(Boolean).join(' ');
+  // The headline says what the list is for; the tab title keeps the plain name.
+  const kind = {video: '일반 영상', shorts: '쇼츠'}[activeFormat] ?? '영상';
+  const [lead, headline] = view === 'topics' ? (keywords ? ['에서', '분야마다 통하는 키워드'] : ['에서', '분야별로 뜨고 있는 영상']) :
+    view === 'cases' ? [' 채널은', '이렇게 만들어 떴다'] : displayingCollected() ? ['에서', '뜬 영상에 실제로 쓰인 키워드'] :
+    recommend ? ['에서', '다음 영상에 쓸 만한 키워드'] : mode === 'live' ? ['에서', '이 순간 가장 많이 보는 ' + kind] : ['에서', '지금 가장 많이 보는 ' + kind];
+  el('countryTitle').textContent = countryName({ code: active }) + lead;
+  el('chartTitleLabel').textContent = headline;
   document.title = [countryName({ code: active }), formatName, section].filter(Boolean).join(' ') + ' · Everycoll';
 }
 
