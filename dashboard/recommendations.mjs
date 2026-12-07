@@ -66,6 +66,41 @@ export function isKeywordCandidate(key, term) {
 
 const sourceStrength = { both: 1, title: 0.8, tag: 0.45 };
 
+// Thousands of terms are each looked up in a thousand titles. Scanning the titles
+// as one text finds a term's rows in a single pass. No term contains a line break.
+export function titleSearch(titles) {
+  const text = titles.join('\n'), starts = [];
+  let offset = 0;
+  for (const title of titles) {
+    starts.push(offset);
+    offset += title.length + 1;
+  }
+  return needle => {
+    const rows = [];
+    let row = 0;
+    for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, starts[row])) {
+      while (row + 1 < starts.length && starts[row + 1] <= at) row++;
+      rows.push(row);
+      if (++row === starts.length) break;
+    }
+    return rows;
+  };
+}
+
+// The rows named by either ascending list, each once and in order.
+export function mergeRows(a, b) {
+  if (!b.length) return a;
+  const rows = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    const next = j === b.length || (i < a.length && a[i] <= b[j]) ? a[i] : b[j];
+    if (a[i] === next) i++;
+    if (b[j] === next) j++;
+    rows.push(next);
+  }
+  return rows;
+}
+
 export function matchChartKeywords(videos) {
   const chart = (Array.isArray(videos) ? videos : []).filter(video => video && Number.isInteger(video.rank) && video.rank >= 1 && video.rank <= 1000)
     .sort((a, b) => a.rank - b.rank);
@@ -74,6 +109,7 @@ export function matchChartKeywords(videos) {
   const candidates = new Map();
   const tagVocabulary = new Set();
   const titleAnchors = new Set();
+  const primaryRows = new Map();
   for (const video of chart) {
     const identity = video.videoId || video.rank;
     if (seen.has(identity) || entries.has(video.rank)) continue;
@@ -96,6 +132,10 @@ export function matchChartKeywords(videos) {
     const sourceRank = Number.isSafeInteger(originRank) && originRank > 0 ? originRank : video.rank;
     const rankWeight = sourceRank <= 100 ? 1 - (sourceRank - 1) / 198 : 50 / sourceRank;
     const channelId = typeof video.channelId === 'string' ? video.channelId.trim() : '';
+    for (const key of primaryTags.keys()) {
+      if (!primaryRows.has(key)) primaryRows.set(key, []);
+      primaryRows.get(key).push(entries.size);
+    }
     entries.set(video.rank, { rank: video.rank, rankWeight, channelId, title: ' ' + keyOf(title) + ' ', tagKeys, primaryTags });
     const titleSeeds = tags.length ? extractKeywords({ title, videoId: video.videoId }) : [];
     for (const { text } of [...selected, ...titleSeeds]) {
@@ -108,13 +148,18 @@ export function matchChartKeywords(videos) {
 
   const scored = [];
   const byEvidenceRank = new Map();
+  const listed = [...entries.values()];
+  const titled = titleSearch(listed.map(entry => entry.title));
   for (const [key, { term, needle }] of candidates) {
     if (!key.includes(' ') && !tagVocabulary.has(key) && !titleAnchors.has(key)) continue;
     let weight = 0, tagCount = 0, titleCount = 0;
     const videoRanks = [], evidence = [];
-    for (const entry of entries.values()) {
-      const inTitle = entry.title.includes(needle);
-      if (!inTitle && !entry.primaryTags.has(key)) continue;
+    const inTitles = titled(needle);
+    let seen = 0;
+    for (const row of mergeRows(inTitles, primaryRows.get(key) ?? [])) {
+      const entry = listed[row];
+      const inTitle = inTitles[seen] === row;
+      if (inTitle) seen++;
       const inTags = entry.tagKeys.has(key) || entry.primaryTags.has(key);
       const source = inTitle ? (inTags ? 'both' : 'title') : 'tag';
       weight += sourceStrength[source] * entry.rankWeight;

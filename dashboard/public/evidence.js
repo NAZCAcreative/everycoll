@@ -190,7 +190,7 @@ function renderKeywordEvidence(country, keyword, { mode, filters, method, openVi
     write('p', 'Everycoll · ' + modeLabel + ' · ' + country.code + ' · ' + observedText + (observed ? ' (' + observed + ')' : ''));
     write('p', '분석 조건 · ' + selectedFilters);
     const position = observedTerm ? '수집 순서 ' + keyword.rank + '번째' : '추천 ' + keyword.rank + '위 · 추천 점수 ' + keyword.score + '점';
-    write('p', '분석 대상 ' + country.videos.length + '편 · ' + position + ' (채널 제외 전)');
+    write('p', '분석 대상 ' + (country.videoCount ?? country.videos.length) + '편 · ' + position + ' (채널 제외 전)');
     if (calculation) {
       write('p', calculation);
       write('p', method.formula);

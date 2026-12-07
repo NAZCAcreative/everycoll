@@ -1,5 +1,5 @@
 import { extractKeywords, isContentWord } from './keywords.mjs';
-import { cleanTerm, isKeywordCandidate, keyOf, matchChartKeywords, titleNeedle } from './recommendations.mjs';
+import { cleanTerm, isKeywordCandidate, keyOf, matchChartKeywords, mergeRows, titleNeedle, titleSearch } from './recommendations.mjs';
 import { topicKeywordLimit } from '../worker/youtube-topics.mjs';
 
 const noise = /(?:https?:\/\/|www\.|(?:^|[^\p{L}\p{N}])(?:[a-z0-9-]+\.)+(?:com|net|org|ru|co|tv|io|gg|me|vn|jp|kr|in|id|ph)(?=[/?#\s]|$)|\b(?:click here|like and subscribe|sub4sub|follow for more|free download|for you page)\b|(?:^|\s)(?:foryou|fyp|shortsfeed|viralvideo)(?:\s|$)|(\p{L})\1{4,})/iu;
@@ -80,14 +80,20 @@ export function collectKeywords(videos, recommendations = [], limit = 1000, igno
     for (const { text } of titleTerms) candidate(text);
   }
   const collected = [];
+  const titled = titleSearch(rows.map(row => row.title));
+  const rowOf = new Map(rows.map((row, index) => [row.rank, index]));
   for (const item of candidates.values()) {
     const evidence = [];
     const videoRanks = [], channels = new Set();
     let titleCount = 0, tagCount = 0, unknownChannelVideoCount = 0;
-    for (const row of rows) {
-      const title = row.title.includes(item.needle);
+    const inTitles = titled(item.needle);
+    let seen = 0;
+    // Tags were recorded in rank order, the order of the rows.
+    for (const index of mergeRows(inTitles, Array.from(item.tags.keys(), rank => rowOf.get(rank)))) {
+      const row = rows[index];
+      const title = inTitles[seen] === index;
+      if (title) seen++;
       const tag = item.tags.get(row.rank);
-      if (!title && !tag) continue;
       videoRanks.push(row.rank);
       if (row.channelId) channels.add(row.channelId);
       else unknownChannelVideoCount++;

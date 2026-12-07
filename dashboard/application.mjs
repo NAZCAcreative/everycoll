@@ -56,7 +56,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
   });
   const handleLive = createLiveHandler({
     hosted,
-    readArchiveCountry: async (code, day) => (await archiveWithFormats(day, code)).sources.get(code),
+    readArchiveCountry: async (code, day, options) => (await archiveWithFormats(day, code, false, options)).sources.get(code),
     readCasePrevious: async (code, day) => {
       const prior = previousDay(day);
       const [archive, local] = await Promise.all([
@@ -70,8 +70,8 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     }, previousViews),
   });
 
-  async function archiveWithFormats(day, code, regional = false) {
-    const record = regional && archive.regional ? await archive.regional(day, code) : await archive.rankings(day, code);
+  async function archiveWithFormats(day, code, regional = false, options) {
+    const record = regional && archive.regional ? await archive.regional(day, code) : await archive.rankings(day, code, options);
     await record.includeFormats(code, readFormats, scopeArchivedCharts);
     return record;
   }
@@ -236,8 +236,10 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       if (pathname === '/api/rankings') {
         res.setHeader('Cache-Control', 'private, no-cache');
         const code = parseArchiveCountry(url.searchParams);
-        const record = await archiveWithFormats(parseArchiveDate(url.searchParams), code);
-        const { content, tag } = record.response(code);
+        // A keyword list is sent with only the videos it cites.
+        const keywords = Boolean(code) && url.searchParams.get('list') === 'keywords';
+        const record = await archiveWithFormats(parseArchiveDate(url.searchParams), code, false, keywords ? {related:false} : undefined);
+        const { content, tag } = record.response(code, keywords);
         if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); return res.end(); }
         return send(req, res, 200, 'application/json; charset=utf-8', content,
           { 'Cache-Control': 'private, no-cache', ETag: tag });

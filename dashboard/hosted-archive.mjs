@@ -66,16 +66,17 @@ export function createHostedArchive(query = queryArchive, now = Date.now, paused
     const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, market.code, regionalOnly].join('/');
     return markets(key, () => readRankingCountry(query, batch, market, true, regionalOnly));
   }
-  async function rankings(day, code) {
+  // The keyword lists need no other country's chart, so they skip the search for shared videos.
+  async function rankings(day, code, {related = true} = {}) {
     const batch = await batchFor(day);
     if (code) marketOf(batch, code);
-    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, code, ...batch.availableDates,
+    const key = [batch.archiveDate, batch.scheduledFor, batch.scopeKey, code, related, ...batch.availableDates,
       ...batch.countries.map(market => market.code)].join('/');
     const read = countries => readRankingBatch(query, {...batch,countries}, true, undefined, market => countryFrom(batch, market));
     return snapshots(key, async () => {
       if (!code) return prepareArchiveSnapshot(await read(batch.countries));
       const selected = await read(batch.countries.filter(market => market.code === code));
-      const matches = await readOverlappingMarkets(query, batch, selected.countries[0]);
+      const matches = related ? await readOverlappingMarkets(query, batch, selected.countries[0]) : [];
       if (matches.length) {
         const others = await read(batch.countries.filter(market => matches.includes(market.code)));
         selected.countries.push(...others.countries);

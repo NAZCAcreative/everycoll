@@ -249,6 +249,8 @@ function country() {
   return filterParams().size || displayingCollected() ? filteredCountry : baseCountry();
 }
 function pagedVideos() { return mode === 'archive' && view === 'videos'; }
+// The stored keyword lists arrive with only the videos their keywords cite.
+function slimKeywords() { return mode === 'archive' && view === 'keywords'; }
 function archivePageScope() { return JSON.stringify([active,archiveDay,filterParams().toString(),query.trim()]); }
 function syncScoreContext() {
   if (view !== 'keywords') return setScoreContext(null);
@@ -295,6 +297,7 @@ async function filteredChart(base, settings, signal) {
   settings.set('country', base.code);
   settings.set('observedAt', base.observedAt);
   if (mode === 'archive' && base.archiveDate) settings.set('date', base.archiveDate);
+  if (slimKeywords()) settings.set('list', 'keywords');
   const response = await fetch('/api/filtered?' + settings, { signal, cache: 'no-store' });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'unavailable');
@@ -312,7 +315,7 @@ async function applyFilters() {
   syncFilters();
   syncScoreContext();
   const base = baseCountry();
-  if (pagedVideos() || (mode === 'archive' && view !== 'topics' && (!base || base.pageInfo))) return loadArchive();
+  if (pagedVideos() || (mode === 'archive' && view !== 'topics' && (!base || base.pageInfo || Boolean(base.keywordOnly) !== slimKeywords()))) return loadArchive();
   if (!base) return;
   updateFormatCounts(base.status === 'succeeded' ? base.formatCounts : null);
   if (view === 'cases') {
@@ -332,7 +335,7 @@ async function applyFilters() {
   el('analysisFilters').hidden = false;
   el('filterTiming').hidden = true;
   el('filterStatus').replaceChildren();
-  if ((!settings.size && !displayingCollected()) || !videos(base).length) {
+  if ((!settings.size && !displayingCollected()) || !(base.videoCount ?? videos(base).length)) {
     filteredCountry = settings.size || displayingCollected() ? base : null;
     renderChart(base);
     return;
@@ -543,7 +546,7 @@ function renderChart(c) {
   if (!c) return;
   const base = baseCountry() || c;
   const settings = filterParams();
-  const n = c.pageInfo?.selectedCount ?? videos(c).length;
+  const n = c.pageInfo?.selectedCount ?? c.videoCount ?? videos(c).length;
   const filtered = hasAnalysisFilters(settings);
   const scope = formatLabels[activeFormat] || '전체 영상';
   const total = base.formatCounts?.[activeFormat || 'all'] ?? videos(base).length;
@@ -574,7 +577,7 @@ function renderChart(c) {
     const day = c.observedAt ? date(c.observedAt).split(' ')[0] + ' (KST) ' : '';
     el('summary').replaceChildren(
       document.createTextNode(day + (mode === 'archive' ? '수집 기록' : '실시간 조회') + ' · ' + scope + ' '),
-      node('strong', '', full.format(base.expandedChart ? videos(c).filter(v => v.rank <= 1000).length : n) + '편'),
+      node('strong', '', full.format(base.expandedChart ? c.keywordVideoCount ?? videos(c).filter(v => v.rank <= 1000).length : n) + '편'),
       document.createTextNode((displayingCollected() ? '에서 확인한 수집 키워드 · 국가별 최대 1,000개' :
         '의 제목·태그를 바탕으로 산출한 추천 순위') + (mode === 'live' ? ' · 5분마다 갱신' : '')),
     );
@@ -999,6 +1002,7 @@ async function loadArchive() {
   const search = paged ? filterParams() : new URLSearchParams();
   search.set('country',code);
   if (archiveDay) search.set('date', archiveDay);
+  if (slimKeywords()) search.set('list','keywords');
   if (paged) {
     const {page,pageSize} = videoPages.settings(archivePageScope());
     search.set('page',page);

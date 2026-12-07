@@ -1,5 +1,5 @@
 import { categories } from './categories.mjs';
-import { enrichVideo, presentEnrichedCountry, rankCountryChart } from './chart.mjs';
+import { enrichForKeywords, enrichVideo, keywordView, presentEnrichedCountry, rankCountryChart } from './chart.mjs';
 import { collectKeywords, presentStoredKeyword } from './collected-keywords.mjs';
 import { matchChartKeywords } from './recommendations.mjs';
 import { parseVideoFormat } from '../worker/youtube-format.mjs';
@@ -73,9 +73,11 @@ export async function selectChartVideos(country, filters, readStats, enrich = en
   return { selected, subscriberStatsOldestAt: oldest, subscriberStatsNewestAt: newest };
 }
 
-export async function filterChart(source, filters, readStats, { includeCollected = false } = {}) {
+// With keywords set, the answer is the keyword list: only the videos it cites, and
+// words read only from the videos a keyword can come from.
+export async function filterChart(source, filters, readStats, { includeCollected = false, keywords = false } = {}) {
   const country = rankCountryChart(source);
-  const { selected, ...timing } = await selectChartVideos(country, filters, readStats);
+  const { selected, ...timing } = await selectChartVideos(country, filters, readStats, keywords ? enrichForKeywords : enrichVideo);
   const matches = matchChartKeywords(selected);
   const result = presentEnrichedCountry(country, selected, matches);
   const filtered = filters.subscribers || filters.minViews || filters.days || filters.category;
@@ -85,5 +87,6 @@ export async function filterChart(source, filters, readStats, { includeCollected
       ? country.storedKeywords.map(presentStoredKeyword)
       : collectKeywords(selected, matches.collectionSeeds());
   }
-  return { ...result, unfilteredVideoCount: country.videos.length, ...timing };
+  const chart = { ...result, unfilteredVideoCount: country.videos.length, ...timing };
+  return keywords ? keywordView(chart) : chart;
 }

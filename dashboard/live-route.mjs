@@ -122,7 +122,7 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
     return entry.pending;
   }
 
-  async function resolveChart(params) {
+  async function resolveChart(params, keywords = false) {
     const market = getMarket(params.get('country'));
     const mode = params.get('mode');
     const day = parseArchiveDate(params);
@@ -131,7 +131,7 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
     if (observation !== null && !Number.isFinite(Date.parse(observation))) fail('invalid_filters');
     let source;
     if (mode === 'archive') {
-      source = await readArchiveCountry(market.code, day);
+      source = await readArchiveCountry(market.code, day, keywords ? {related:false} : undefined);
       if (!source) fail('rankings_unavailable');
     } else if (mode === 'live') {
       observation ??= (await current(market)).fetchedAt;
@@ -210,9 +210,14 @@ export function createLiveHandler({ readCountry = fetchLiveCountry, readKey = ge
         const filters = parseChartFilters(params);
         const lists = params.getAll('keywordSet');
         if (lists.length > 1 || (lists.length && lists[0] !== 'collected')) fail('invalid_filters');
-        return sendJson(res, 200, { country: await filterChart(await resolveChart(params), filters, readStats, {
+        const views = params.getAll('list');
+        if (views.length > 1 || (views.length && views[0] !== 'keywords')) fail('invalid_filters');
+        const chart = await filterChart(await resolveChart(params, views.length > 0), filters, readStats, {
           includeCollected: lists[0] === 'collected',
-        }) });
+          // A keyword list is sent with only the videos it cites.
+          keywords: views.length > 0,
+        });
+        return sendJson(res, 200, { country: chart });
       }
       if (url.pathname === '/api/channel-cases') {
         const inputs = params.getAll('input');

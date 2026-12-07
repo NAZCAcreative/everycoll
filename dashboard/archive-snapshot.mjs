@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { catalog, compareCountryOrder, presentCountry } from './chart.mjs';
+import { catalog, compareCountryOrder, presentCountry, presentKeywordCountry } from './chart.mjs';
 import { seoulDay } from './archive-date.mjs';
 import { videosFromCountry } from '../worker/channel-country.mjs';
 import { scheduleSlot } from '../worker/config.mjs';
@@ -79,10 +79,14 @@ export function prepareArchiveSnapshot({ countries, ...metadata }) {
     return entry.load;
   }
 
-  function response(code) {
-    if (!responses.has(code)) {
+  function response(code, keywords = false) {
+    const kept = keywords && code ? code + '/keywords' : code;
+    if (!responses.has(kept)) {
       let data;
-      if (code) {
+      if (keywords && code) {
+        const source = sources.get(code) ?? { ...markets.get(code), archiveDate, status: 'missing', observedAt: null, videos: [] };
+        data = { ...header, country: presentKeywordCountry(source), otherRanks: {} };
+      } else if (code) {
         const source = sources.get(code) ?? { ...markets.get(code), archiveDate, status: 'missing', observedAt: null, videos: [] };
         data = { ...header, country: presentCountry(source), otherRanks: otherCountryRanks(source, sources) };
       } else {
@@ -90,9 +94,9 @@ export function prepareArchiveSnapshot({ countries, ...metadata }) {
       }
       const content = Buffer.from(JSON.stringify(data));
       const tag = '"' + createHash('sha256').update(content).digest('base64url') + '"';
-      responses.set(code, { content, tag });
+      responses.set(kept, { content, tag });
     }
-    return responses.get(code);
+    return responses.get(kept);
   }
 
   return { archiveDate, availableDates, sources, regionalSources, expires: Date.parse(metadata.validUntil), response, includeFormats };

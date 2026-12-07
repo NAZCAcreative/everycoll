@@ -24,13 +24,23 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
 const properNames = /(?<![\p{L}\p{M}\p{N}])[A-Z][\p{Script=Latin}\p{M}0-9'-]*(?:(?:\s*:\s*|\s+)[A-Z][\p{Script=Latin}\p{M}0-9'-]*){1,4}(?![\p{L}\p{M}\p{N}])/gu;
 const conversationalEnding = /(?:습니다|셨어요|하네요|했어요|이에요|까요)[ㄷㅋㅎ]*$/u;
 
-function folded(value) {
-  return value.normalize('NFKC').toLowerCase();
+// A chart repeats the same words and tags thousands of times, and Unicode
+// normalization is the slowest step of reading one, so short answers are kept.
+function remembered(compute) {
+  const known = new Map();
+  return value => {
+    if (value.length > 48) return compute(value);
+    let result = known.get(value);
+    if (result === undefined) {
+      if (known.size >= 50_000) known.clear();
+      known.set(value, result = compute(value));
+    }
+    return result;
+  };
 }
 
-function identity(value) {
-  return folded(value).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-}
+const folded = remembered(value => value.normalize('NFKC').toLowerCase());
+const identity = remembered(value => folded(value).replace(/[^\p{L}\p{M}\p{N}]/gu, ''));
 
 export function isContentWord(word) {
   const value = folded(word);

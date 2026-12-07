@@ -357,3 +357,30 @@ test('hosted reads are bounded per address, and keyword searches more tightly, w
   const local = createLiveHandler({readKey:async () => null});
   for (let i = 0; i < 95; i++) assert.equal((await call(local, '/api/live?country=US')).status, 503);
 });
+
+test('a keyword list is filtered into only the videos its keywords cite', async () => {
+  const observedAt = '2026-11-29T00:00:00.000Z';
+  const source = chart('JP', observedAt);
+  source.videos = Array.from({ length: 40 }, (_, index) => ({ videoId: 'video-' + String(index).padStart(5, '0'),
+    rank: index + 1, title: index < 6 ? 'Camping stove review ' + index : 'Official video', categoryId: '10',
+    channelId: 'channel-' + index, channel: 'Channel ' + index, views: 1000 * (41 - index),
+    tags: index < 6 ? ['camping stove'] : [] }));
+  const options = [];
+  const handler = createLiveHandler({
+    readArchiveCountry: (code, day, option) => { options.push(option); return code === 'JP' ? source : null; },
+    readKey: () => assert.fail('archive must not refresh the live chart'),
+    readStats: () => new Map(),
+  });
+  const query = '/api/filtered?mode=archive&' + new URLSearchParams({ country: 'JP', observedAt });
+  const full = (await call(handler, query)).body.country;
+  const slim = await call(handler, query + '&list=keywords');
+  assert.equal(slim.status, 200);
+  const cited = new Set(full.keywordRankings.flatMap(item => item.videoRanks));
+  assert.ok(cited.size > 0 && cited.size < full.videos.length);
+  assert.equal(slim.body.country.keywordOnly, true);
+  assert.equal(slim.body.country.videoCount, full.videos.length);
+  assert.deepEqual(slim.body.country.videos.map(video => video.rank), full.videos.map(video => video.rank).filter(rank => cited.has(rank)));
+  assert.deepEqual(slim.body.country.keywordRankings, full.keywordRankings);
+  assert.deepEqual(options, [undefined, { related: false }]);
+  assert.equal((await call(handler, query + '&list=videos')).status, 400);
+});

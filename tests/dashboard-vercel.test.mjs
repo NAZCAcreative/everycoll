@@ -120,3 +120,14 @@ test('a path containing a NUL byte is a bad request', async t => {
   const base = await serve(t, vercelHandler);
   assert.equal((await fetch(base + '/x%00.css')).status, 400);
 });
+
+test('the keyword list asks for the slim edition and skips the other-country lookup', async t => {
+  const asked = [];
+  const archive = {rankings:async (day, code, options) => ({includeFormats:async () => {},
+    response:(country, keywords) => { asked.push([code, options, country, keywords]); return {content:Buffer.from('{}'),tag:'"k"'}; }})};
+  const accounts = {member:async () => ({id:'member'}), session:async () => null};
+  const base = await serve(t, createDashboard({hosted:true,archive,accounts}));
+  assert.equal((await fetch(base + '/api/rankings?country=US&list=keywords')).status, 200);
+  assert.equal((await fetch(base + '/api/rankings?country=US')).status, 200);
+  assert.deepEqual(asked, [['US', {related:false}, 'US', true], ['US', undefined, 'US', false]]);
+});

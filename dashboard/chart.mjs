@@ -36,6 +36,13 @@ export function enrichVideo(video) {
   return { ...video, format: video.format ?? videoFormat(video), keywords: extractKeywords(video), category: classifyVideo(video) };
 }
 
+// Keywords are drawn from the first 1,000 collected positions, so a keyword list
+// reads words only from those videos. The others keep what filters and counts use.
+export function enrichForKeywords(video) {
+  return video.rank <= 1000 ? enrichVideo(video) :
+    { ...video, format: video.format ?? videoFormat(video), keywords: [], category: classifyVideo(video) };
+}
+
 export function rankCountryChart(country) {
   const unique = new Map();
   for (const video of country.videos) {
@@ -175,6 +182,21 @@ export function presentTopicChart(chart, format = null) {
   return presentTopicList(pool.chart, format, list,
     { ...(!format && chart.counts), ...(chart.status === 'succeeded' && { [chart.topic]: list.videos.length }) },
     { ...(!format && chart.keywordCounts), ...(chart.status === 'succeeded' && { [chart.topic]: list.keywords.length }) });
+}
+
+// The keyword lists show only the videos their keywords cite, a small part of a
+// 10,000-video chart. The counts the page states travel with them.
+export function keywordView({ categoryKeywords, ...country }) {
+  const cited = new Set([...(country.keywordRankings ?? []), ...(country.collectedKeywords ?? [])]
+    .flatMap(item => item.videoRanks ?? []));
+  return { ...country, keywordOnly: true, videoCount: country.videos.length,
+    keywordVideoCount: country.videos.filter(video => video.rank <= 1000).length,
+    videos: country.videos.filter(video => cited.has(video.rank)) };
+}
+
+export function presentKeywordCountry(source) {
+  const country = rankCountryChart(source);
+  return keywordView(presentEnrichedCountry(country, country.videos.map(enrichForKeywords)));
 }
 
 export function presentEnrichedCountry({ storedKeywords, ...country }, enriched, matches = matchChartKeywords(enriched)) {

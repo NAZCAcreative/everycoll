@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchChartKeywords, recommendKeywords } from '../dashboard/recommendations.mjs';
+import { matchChartKeywords, mergeRows, recommendKeywords, titleSearch } from '../dashboard/recommendations.mjs';
 
 function video(rank, title, tags = [], videoId = String(rank)) {
   return { rank, title, tags, videoId };
@@ -131,4 +131,16 @@ test('up to 1000 terms can have independent grounded evidence', () => {
   assert.equal(all.length, 1000);
   assert.equal(all.at(-1).rank, 1000);
   assert.ok(all.at(-1).score > 0);
+});
+
+test('a term is found once per title, in title order, and never across two titles', () => {
+  const find = titleSearch([' red apple ', ' apple apple pie ', ' green ', ' pie red ', ' apple ']);
+  assert.deepEqual(find(' apple '), [0, 1, 4]);
+  assert.deepEqual(find(' red '), [0, 3]);
+  assert.deepEqual(find(' pie red '), [3]);
+  assert.deepEqual(find(' green pie '), []);
+  assert.deepEqual(titleSearch([])(' apple '), []);
+  assert.deepEqual(mergeRows([0, 3, 4], [1, 3, 9]), [0, 1, 3, 4, 9]);
+  assert.deepEqual(mergeRows([], [2]), [2]);
+  assert.deepEqual(mergeRows([5], []), [5]);
 });
