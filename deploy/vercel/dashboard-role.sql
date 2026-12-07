@@ -25,6 +25,6 @@ end $$;
 create policy dashboard_reviews on everycoll.youtube_daily_reviews for select to everycoll_dashboard using (true);
 grant execute on function everycoll.discovery_dashboard(date),
   everycoll.automatic_briefing(text,text,jsonb), everycoll.account_access(text,text,jsonb),
-  everycoll.admin_access(text,text,jsonb)
+  everycoll.admin_access(text,text,jsonb), everycoll.collection_access(text,text,jsonb)
   to everycoll_dashboard;
 commit;

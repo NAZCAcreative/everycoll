@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10120f">
-    <meta name="description" content="8개국의 유튜브 인기 영상과 분야별 키워드를 실제 영상 근거로 살펴보는 Everycoll 트렌드 브리핑.">
+    <meta name="description" content="국가별 수집 목록에서 발견한 유튜브 급상승 영상과 분야별 키워드를 원본 영상으로 살펴보는 Everycoll 브리핑.">
     <title>Everycoll · 유튜브 트렌드 브리핑</title>
     <link rel="stylesheet" href="/briefing.css">
     <link rel="stylesheet" href="/terms.css">
@@ -67,15 +67,17 @@
           <div class="news-columns">
             <section id="newsSurges" class="news-panel" aria-labelledby="newsSurgesTitle" hidden>
               <h3 id="newsSurgesTitle">이상 신호 <small>조회수가 몇 배로 불어난 영상</small></h3>
-              <p class="news-basis">두 번의 관측 사이에 조회수가 1.5배 이상으로 늘어난 영상입니다. 증가량은 작아도 속도가 비정상적으로 빠릅니다.</p>
+              <p class="news-basis">첫 관측에서 조회수 1,000회 이상이었고 다음 관측까지 영상 전체 누적 조회수가 1.5배 이상이 된 급상승 영상입니다.</p>
               <ol id="newsSurgeList" class="news-surges"></ol>
             </section>
             <section id="newsPlaces" class="news-panel" aria-labelledby="newsPlacesTitle" hidden>
-              <h3 id="newsPlacesTitle">국가별 급상승 <small>공개 관측 기준 영상 수</small></h3>
+              <h3 id="newsPlacesTitle">급상승 영상을 발견한 국가 목록</h3>
+              <p class="news-basis">해당 국가의 수집 목록에서 발견한 영상 수입니다. 같은 영상이 두 나라의 목록에 있으면 양쪽에 한 편씩 집계합니다.</p>
               <ul id="newsPlaceList" class="news-places"></ul>
             </section>
             <section id="newsShared" class="news-panel" aria-labelledby="newsSharedTitle" hidden>
-              <h3 id="newsSharedTitle">여러 나라에서 동시에 <small>두 나라 이상에서 함께 뜨는 영상</small></h3>
+              <h3 id="newsSharedTitle">여러 국가 목록에서 발견한 급상승 영상</h3>
+              <p class="news-basis">국가는 당일 이 영상을 발견한 수집 목록을 뜻합니다. 조회수 변화는 모든 국가의 시청을 합친 영상 전체 값입니다.</p>
               <ol id="newsSharedList" class="news-list"></ol>
             </section>
             <section id="newsEvents" class="news-panel" aria-labelledby="newsEventsTitle" hidden>
@@ -91,24 +93,36 @@
           <div class="preview-title-row">
             <div>
               <p class="forecast-kicker">키워드 예측</p>
-              <h2 id="forecastTitle">내일 뜰 키워드 예상</h2>
+              <h2 id="forecastTitle" tabindex="-1">국가별 상위 키워드 예측</h2>
               <p id="forecastNote" class="forecast-note" role="status">예측을 불러오는 중…</p>
             </div>
             <div class="preview-controls">
               <button type="button" id="forecastBack" class="forecast-back" hidden>최신 예측 보기</button>
+              <button type="button" id="forecastRetry" class="forecast-back" hidden>다시 시도</button>
               <span class="preview-country"><select id="forecastCountry" aria-label="예측할 국가"></select></span>
             </div>
           </div>
           <div class="panel-wait" aria-hidden="true"><div class="wait-split"><div class="wait-lines wait-pair"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wait-lines"><i></i><i></i><i></i><i class="wait-block"></i></div></div></div>
-          <div class="forecast-body panel-body">
+          <div class="forecast-body panel-body" id="forecastBody" hidden>
             <ol id="forecastList" class="forecast-list"></ol>
             <aside class="forecast-score" aria-labelledby="forecastScoreTitle">
-              <h3 id="forecastScoreTitle">예측 정확도</h3>
-              <dl id="forecastFigures" class="forecast-figures"></dl>
-              <p class="forecast-axis">일별 적중률 <span>0–100%</span></p>
+              <h3 id="forecastScoreTitle">최근 30일 예측 성적</h3>
+              <p class="forecast-basis">최근 30일 중 공개 근거가 남아 있고 결과를 채점한 회차만 집계합니다.</p>
+              <label class="forecast-scope">집계 범위
+                <select id="forecastScope"><option value="country">선택한 국가</option><option value="overall">전체 운영 국가</option></select>
+              </label>
+              <table class="forecast-figures">
+                <caption id="forecastCaption" class="brief-visually-hidden">예측 성적 비교</caption>
+                <thead><tr><th scope="col">구분</th><th scope="col">예측 적중</th><th scope="col">전날 순위 유지</th><th scope="col">새 진입 포착</th></tr></thead>
+                <tbody id="forecastFigures"></tbody>
+              </table>
+              <p class="forecast-basis">사전 발행은 대상 차트를 관측하기 전에 기록한 예측입니다. 과거 재현은 저장된 차트로 뒤늦게 계산한 결과입니다. 같은 날짜에 전날 상위 20개를 그대로 골랐을 때의 성적도 함께 표시합니다.</p>
+              <p class="forecast-basis">예측 적중은 예측 목록 중 상위 20위에 든 비율입니다. 새 진입 포착은 전날 상위 20위 밖에 있다가 실제로 진입한 키워드 중 예측 목록에 포함된 비율입니다.</p>
+              <p class="forecast-axis"><b id="forecastAxis"></b><span>0–100%</span></p>
+              <div id="forecastLegend" class="forecast-legend" hidden><span>사전 발행</span><span>과거 재현</span></div>
               <div id="forecastDays" class="forecast-days"></div>
               <p id="forecastRead" class="forecast-read" role="status"></p>
-              <p class="forecast-basis">적중은 예측한 20개 키워드가 다음 날 실제 국가 차트 키워드 상위 20위 안에 든 경우입니다. 예측은 기준일 순위를 바탕으로, 앞선 이틀에도 상위 20위였던 키워드를 조금 앞에 둡니다.</p>
+              <p class="forecast-basis">예측은 기준일 순위에서 출발해 앞선 이틀의 상위 20위 기록을 반영합니다.</p>
             </aside>
           </div>
         </div>

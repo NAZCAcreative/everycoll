@@ -18,10 +18,20 @@ test('members sign in to see the service and only administrators manage members'
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create role everycoll_dashboard;');
-  for (const name of ['20261127083635_everycoll_trends.sql', '20261129000000_everycoll_youtube_keywords.sql', '20261129020000_everycoll_briefing_signups.sql',
+  for (const name of ['20261127083635_everycoll_trends.sql', '20261127084425_everycoll_display_scope.sql',
+    '20261129000000_everycoll_youtube_keywords.sql', '20261129020000_everycoll_briefing_signups.sql',
     '20261130012000_everycoll_accounts.sql', '20261204000000_everycoll_google_login.sql', '20261205000000_everycoll_admin.sql',
-    '20261206000000_everycoll_collection_countries.sql', '20261207000000_everycoll_admin_insights.sql'])
+    '20261206000000_everycoll_collection_countries.sql', '20261207000000_everycoll_admin_insights.sql',
+    '20261208000000_everycoll_forecast_evidence.sql']) {
+    if (name === '20261208000000_everycoll_forecast_evidence.sql') {
+      // A pre-migration forecast has no proof of the source chart's display approval.
+      await db.exec(`insert into everycoll.keyword_forecasts(country_code,target_day,position,term,today_rank)
+          values ('PH',current_date,1,'legacy fixture',1);
+        insert into everycoll.keyword_forecast_scores(country_code,target_day,size,hits,hits50)
+          values ('PH',current_date,1,1,1)`);
+    }
     await db.exec(await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'));
+  }
   const call = name => async (action, token, data) => (await db.query(
     'select everycoll.' + name + '($1,$2,$3::jsonb) as result', [action, token, JSON.stringify(data)])).rows[0].result;
   const storage = call('account_access');
@@ -191,34 +201,46 @@ test('members sign in to see the service and only administrators manage members'
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
     const dayBefore = n => new Date(Date.parse(today + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     const terms = ['가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하', '거', '너', '더', '러', '머', '버', '서', '어', '저', '처', '커'];
-    async function chart(day, order) {
-      const at = day + 'T09:00:00+09:00';
+    async function chart(day, order, {code='KR',scope='chart:categories1000',allowed=true,observed}={}) {
+      const at = day + 'T00:00:00+09:00';
       const {rows} = await db.query(`insert into everycoll.collection_runs(dataset,platform,source,api_version,access_scope,scope_key,
-          country_code,reporting_window,scheduled_for,observed_at,status,expires_at)
-        values('live','youtube','most_popular','v3','public','chart:categories1000','KR','daily',$1,$1,'succeeded',$1::timestamptz+interval '20 days')
-        returning id`, [at]);
+          country_code,reporting_window,scheduled_for,observed_at,status,expires_at,dashboard_allowed)
+        values('live','youtube','most_popular','v3','public',$2,$3,'daily',$1,$4,'succeeded',$1::timestamptz+interval '20 days',$5)
+        returning id`, [at,scope,code,observed ?? at,allowed]);
       const id = rows[0].id;
       await db.query(`insert into everycoll.items(run_id,item_key,kind,external_id,title,position,position_basis)
         values($1,'v1','video','abcdefghij1','예시 영상',1,'provider_rank')`, [id]);
       await db.query(`insert into everycoll.api_responses(run_id,response_key,endpoint,fetched_at,http_status,payload)
         values($1,'page','/youtube/v3/videos',$2,200,'{"items":[]}'),($1,'search','/youtube/v3/search',$2,200,'{"items":[]}')`, [id, at]);
-      for (const [index, term] of order.entries()) await db.query(`insert into everycoll.youtube_keywords(run_id,keyword_rank,term,video_count,
+      await db.query(`insert into everycoll.youtube_keywords(run_id,keyword_rank,term,video_count,
           channel_count,unknown_channel_video_count,best_video_rank,title_count,tag_count,evidence)
-        values($1,$2,$3,1,1,0,1,1,0,'[{"rank":1,"source":"title"}]')`, [id, index + 1, term]);
+        select $1,position,term,1,1,0,1,1,0,'[{"rank":1,"source":"title"}]'
+        from unnest($2::text[]) with ordinality words(term,position)`, [id,order]);
+      return id;
     }
     await chart(dayBefore(2), terms);
     await chart(dayBefore(1), terms);
     // The newest day drops the first two keywords out of the top twenty.
     await chart(today, [...terms.slice(2, 22), terms[0], terms[1], ...terms.slice(22)]);
 
+    // Reading the briefing and admin statistics cannot manufacture a pre-issued forecast.
+    assert.equal((await visit(reader, '/api/keyword-forecast?country=KR')).json.targetDay, null);
+    assert.deepEqual((await visit(boss, '/api/admin/stats')).json.forecast.days, []);
+    await db.exec('select everycoll.keyword_forecast_refresh()');
     const forecast = (await visit(reader, '/api/keyword-forecast?country=KR')).json;
     assert.equal(forecast.targetDay, dayBefore(-1));
+    assert.equal(forecast.method, 'prospective');
     assert.equal(forecast.score, null);
     // Two keywords that led on both earlier days stay in the forecast ahead of two newcomers.
     assert.deepEqual(forecast.terms.map(item => item.term), [...terms.slice(2, 20), '가', '나']);
     assert.deepEqual(forecast.history.map(item => [item.day, item.hits, item.size]), [[dayBefore(1), 20, 20], [today, 18, 20]]);
     const past = (await visit(reader, '/api/keyword-forecast?country=KR&date=' + today)).json;
     assert.deepEqual([past.score.hits, past.terms[0].term, past.terms[0].actualRank, past.terms[2].actualRank], [18, '가', 21, 1]);
+    assert.deepEqual([past.method, past.score.method, past.score.baselineHits, past.score.baselineSize,
+      past.score.newHits, past.score.newTotal, past.score.newPredicted], ['backtest','backtest',18,20,0,2,0]);
+    assert.deepEqual([past.overall.backtest.countryDays, past.overall.prospective.countryDays], [2,0]);
+    await db.exec('select everycoll.keyword_forecast_refresh()');
+    assert.deepEqual((await visit(reader, '/api/keyword-forecast?country=KR')).json, forecast);
     assert.equal((await visit(reader, '/api/keyword-forecast?country=ZZ')).status, 400);
 
     await visit(reader, '/api/account/interests');
@@ -259,6 +281,40 @@ test('members sign in to see the service and only administrators manage members'
     assert.ok(events.some(item => item.action === 'country_pause' && item.target === 'RU'));
     assert.ok(events.some(item => item.action === 'member_block'));
     assert.doesNotMatch(JSON.stringify([stats, system]), /@/);
+    // Withdrawing even a lookback chart immediately hides the affected forecasts and statistics.
+    await db.query("update everycoll.collection_runs set dashboard_allowed=false where country_code='KR' and (scheduled_for at time zone 'Asia/Seoul')::date=$1",
+      [dayBefore(2)]);
+    const revoked = (await visit(reader, '/api/keyword-forecast?country=KR')).json;
+    assert.deepEqual([revoked.targetDay,revoked.terms,revoked.history,revoked.overall.backtest.size], [null,[],[],0]);
+    assert.deepEqual((await visit(boss, '/api/admin/stats')).json.forecast.countries, []);
+    const getForecast = async code => (await visit(reader,'/api/keyword-forecast?country='+code)).json;
+    for (const code of ['PH','VN','JP']) await visit(boss,'/api/admin/country',{code,enabled:true});
+    const legacy = await getForecast('PH');
+    assert.deepEqual([legacy.targetDay,legacy.terms,legacy.history], [null,[],[]]);
+
+    const base = terms.slice(0,20), newcomer = terms[20];
+    await chart(dayBefore(1),[newcomer,...base],{code:'VN'});
+    await chart(today,[...base,newcomer],{code:'VN'});
+    await chart(today,['hidden input'],{code:'VN',scope:'hidden',allowed:false,observed:new Date().toISOString()});
+    await chart(today,['one','two','three'],{code:'JP'});
+    await db.exec('select everycoll.keyword_forecast_refresh()');
+    const vn = await getForecast('VN'), jp = await getForecast('JP');
+    assert.ok(vn.terms.some(term => term.term===newcomer && term.todayRank===21));
+    assert.ok(!vn.terms.some(term => term.term==='hidden input'));
+    assert.equal(jp.terms.length,3);
+    // Synthetic observations straddle the real issuance timestamps without a clock override.
+    const actual = await chart(dayBefore(-1),[...base.slice(0,19),newcomer],{code:'VN',observed:new Date().toISOString()});
+    await chart(dayBefore(-1),['three','four'],{code:'JP',observed:jp.madeAt});
+    await db.exec('select everycoll.keyword_forecast_refresh()');
+    const vnScore = (await getForecast('VN')).score, jpScore = (await getForecast('JP')).score;
+    assert.deepEqual([vnScore.method,vnScore.hits,vnScore.baselineHits,vnScore.newHits,vnScore.newTotal,vnScore.newPredicted],
+      ['prospective',20,19,1,1,1]);
+    assert.deepEqual([jpScore.method,jpScore.hits,jpScore.size,jpScore.baselineSize,jpScore.newHits,jpScore.newTotal],
+      ['backtest',1,3,3,0,1]);
+    await db.query("update everycoll.collection_runs set expires_at=observed_at+interval '1 microsecond' where id=$1",[actual]);
+    const expired = await getForecast('VN');
+    assert.ok(!expired.history.some(s => s.day===dayBefore(-1)));
+    assert.equal(expired.overall.prospective.countryDays,0);
   });
 
   await t.test('a signed-out session stops opening pages once the brief reuse ends', async () => {

@@ -598,13 +598,14 @@ function renderChart(c) {
   ].filter(([, count]) => count).map(([label, count]) => label + ' ' + full.format(count) + '편').join(', ') : '';
   const shortfall = base.expandedChart ? Math.max(0, base.videoTarget - base.formatCounts.all) : 0;
   el('summary').replaceChildren(
-    document.createTextNode((base.countryBasis === 'channelRegistration' ? countryName(base) + ' 등록 채널 · ' : '') +
+    document.createTextNode((base.countryBasis === 'channelRegistration' ? '채널 등록 국가 ' + countryName(base) + ' · ' : '') +
       (filtered ? '선택한 조건의 ' : '') + scope + ' '),
     node('strong', '', full.format(n) + '편'),
-    document.createTextNode(' · 수집 시점 누적 조회수순'),
+    document.createTextNode(' · 전 세계 누적 조회수순'),
     document.createTextNode(base.countryVerificationPending ? ' · 등록 국가 확인 대기 '+full.format(base.countryVerificationPending)+'편 제외' : ''),
     document.createTextNode(evidence ? ' · ' + evidence : ''),
-    document.createTextNode((base.videoTarget ? ' · 전체 형식 수집 목표 ' + full.format(base.videoTarget) + '편' : '') +
+    document.createTextNode((base.formatCounts?.all != null ? ' · 이 회차 전체 형식 ' + full.format(base.formatCounts.all) + '편' : '') +
+      (base.videoTarget ? ' · 수집 목표 ' + full.format(base.videoTarget) + '편' : '') +
       (shortfall ? ' · 전체 목표까지 ' + full.format(shortfall) + '편' : '') +
       (mode === 'live' ? ' · 5분마다 갱신' : ' · 일일 수집 기록')),
   );
@@ -1001,8 +1002,8 @@ async function loadArchive() {
   const paged = pagedVideos();
   const search = paged ? filterParams() : new URLSearchParams();
   search.set('country',code);
-  if (archiveDay) search.set('date', archiveDay);
   if (slimKeywords()) search.set('list','keywords');
+  if (archiveDay) search.set('date', archiveDay);
   if (paged) {
     const {page,pageSize} = videoPages.settings(archivePageScope());
     search.set('page',page);

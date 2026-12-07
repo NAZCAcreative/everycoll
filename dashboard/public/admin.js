@@ -119,6 +119,25 @@
       return line;
     }));
   }
+  function showForecastStats(forecast, method) {
+    const days = (forecast.days ?? []).filter(item => item.method === method);
+    const places = (forecast.countries ?? []).filter(item => item.method === method);
+    const sum = key => days.reduce((total, item) => total + Number(item[key]), 0);
+    const ratio = (part, whole) => number(part) + ' / ' + number(whole);
+    tiles(get('forecastTiles'), [
+      ['예측 적중률', percent(sum('hits'), sum('size')), ratio(sum('hits'), sum('size')) + '개'],
+      ['전날 순위 유지', percent(sum('baselineHits'), sum('baselineSize')), ratio(sum('baselineHits'), sum('baselineSize')) + '개'],
+      ['새 진입 포착률', percent(sum('newHits'), sum('newTotal')), '실제 새 진입 ' + number(sum('newTotal')) + '개 중 ' + number(sum('newHits')) + '개'],
+      ['측정한 날', number(days.length) + '일', days.length ? shortDay(days[0].day) + ' – ' + shortDay(days.at(-1).day) : undefined]
+    ]);
+    bars('forecastChart', 'forecastRead', days.map(item => ({...item, value: item.size ? item.hits / item.size * 100 : 0})), 100,
+      point => shortDay(point.day) + ' · 적중률 ' + percent(point.hits, point.size) + ' (' + number(point.hits) + '/' + number(point.size) + ')',
+      days.length ? '세로축 0–100% · 막대에 올리면 그날 적중률이 보입니다.' : '아직 결과가 확인된 예측이 없습니다.');
+    if (!places.length) emptyRow(get('forecastRows'), 6, '선택한 유형에 채점된 기록이 없습니다.');
+    else get('forecastRows').replaceChildren(...places.map(item => row([[item.name + ' (' + item.code + ')'], [number(item.days), 'num'],
+      [ratio(item.hits, item.size), 'num'], [ratio(item.baselineHits, item.baselineSize), 'num'],
+      [ratio(item.newHits, item.newTotal), 'num'], [ratio(item.hits50, item.size), 'num']])));
+  }
   function showStats(data) {
     for (const [key, list, unit] of [['signup', data.signups, '명 가입'], ['login', data.logins, '명 로그인']]) {
       const points = daily(data.today, list), total = points.reduce((sum, point) => sum + point.value, 0);
@@ -127,20 +146,9 @@
         point => shortDay(point.day) + ' · ' + number(point.value) + unit,
         shortDay(points[0].day) + ' – ' + shortDay(points.at(-1).day) + ' · 막대에 올리면 그날 수치가 보입니다.');
     }
-    const forecast = data.forecast ?? {}, days = forecast.days ?? [], places = forecast.countries ?? [];
-    const sum = key => days.reduce((total, item) => total + Number(item[key]), 0);
-    tiles(get('forecastTiles'), [
-      ['평균 적중률', percent(sum('hits'), sum('size')), '상위 20위 기준'],
-      ['상위 50위 안에 든 비율', percent(sum('hits50'), sum('size'))],
-      ['측정한 날', number(days.length) + '일', days.length ? shortDay(days[0].day) + ' – ' + shortDay(days.at(-1).day) : undefined],
-      ['예측한 키워드', number(sum('size')) + '개']
-    ]);
-    bars('forecastChart', 'forecastRead', days.map(item => ({...item, value: item.size ? item.hits / item.size * 100 : 0})), 100,
-      point => shortDay(point.day) + ' · 적중률 ' + percent(point.hits, point.size) + ' (' + number(point.hits) + '/' + number(point.size) + ')',
-      days.length ? '세로축 0–100% · 막대에 올리면 그날 적중률이 보입니다.' : '아직 결과가 확인된 예측이 없습니다.');
-    if (!places.length) emptyRow(get('forecastRows'), 5, '아직 결과가 확인된 예측이 없습니다.');
-    else get('forecastRows').replaceChildren(...places.map(item => row([[item.name + ' (' + item.code + ')'], [number(item.days), 'num'],
-      [number(item.hits) + ' / ' + number(item.size), 'num'], [percent(item.hits, item.size), 'num'], [percent(item.hits50, item.size), 'num']])));
+    const method = get('forecastMethod');
+    method.onchange = () => showForecastStats(data.forecast ?? {}, method.value);
+    method.onchange();
     const activity = data.activity;
     get('menuNote').textContent = activity ? '최근 30일 · 한국 시간' : '메뉴 사용 기록을 불러오지 못했습니다.';
     const clicks = (activity?.days ?? []).map(item => ({day: item.day, value: Number(item.clicks), members: Number(item.members)}));

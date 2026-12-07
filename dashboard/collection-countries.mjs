@@ -38,17 +38,13 @@ export function createCollectionCountries({
     } catch { noticeUntil = now() + 15_000; }
     return notice;
   }
-  // Tomorrow's expected keywords change once a day, after the collection.
-  const forecasts = new Map();
+  // A source can expire or lose display approval between requests.
   async function forecast(country, day = null) {
-    const key = country + '/' + (day ?? '');
-    const kept = forecasts.get(key);
-    if (kept && kept.until > now()) return kept.value;
-    const value = await storage('forecast', null, {country, ...(day && {day})});
-    if (!value || value.error) throw Object.assign(new Error('unavailable'), {code:'rankings_unavailable'});
-    if (forecasts.size >= 60) forecasts.delete(forecasts.keys().next().value);
-    forecasts.set(key, {value, until:now() + 5 * 60_000});
-    return value;
+    try {
+      const value = await storage('forecast_report', null, {country, ...(day && {day})});
+      if (value?.overall?.prospective && value.overall.backtest && Array.isArray(value.terms)) return value;
+    } catch { /* The versioned report may not be installed yet. */ }
+    throw Object.assign(new Error('unavailable'), {code:'rankings_unavailable'});
   }
   return { list, paused, visible, set, notice:currentNotice, forgetNotice:() => { noticeUntil = 0; }, forecast };
 }

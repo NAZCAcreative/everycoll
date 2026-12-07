@@ -23,9 +23,9 @@
             <p class="sub-fine" id="subWatchHint">선택한 국가에서 키워드마다 YouTube 관련 영상 최대 50편을 검색합니다. 누적 조회수, 게시 후 일평균 조회수, <button type="button" data-term="반응률">반응률</button>로 날짜별 <button type="button" data-term="성과 점수">성과 점수</button>를 계산해 저장합니다.</p>
           </section>
           <section id="subAddress" hidden><p class="sub-summary" id="subSummary"></p>
-            <label class="sub-label" for="subEmail">이메일 주소</label><input id="subEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com">
-            <label class="sub-consent"><input type="checkbox" id="subConsent"><span>선택한 국가와 분야의 브리핑을 이메일로 받는 데 동의합니다.</span></label>
             <p class="sub-fine" id="subDelivery"></p>
+            <label class="sub-label" for="subEmail">이메일 주소</label><input id="subEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" aria-describedby="subDelivery">
+            <label class="sub-consent"><input type="checkbox" id="subConsent"><span>이메일 발송이 시작되면 선택한 국가와 분야의 브리핑을 이메일로 받는 데 동의합니다.</span></label>
           </section>
           <p class="sub-error" id="subError" role="alert" hidden></p>
           <div class="sub-actions"><button type="button" class="sub-back sub-text" hidden>이전</button><button type="submit" class="primary-action"><span id="subSubmitText">다음</span><span class="action-arrow" aria-hidden="true">→</span></button></div>
@@ -130,7 +130,7 @@
     step=next; setError(); form.hidden=false; get('subIntro').hidden=false; get('subResult').hidden=true;
     get('subTitle').textContent=own ? '내 브리핑 설정' : '브리핑 구독 신청';
     get('subIntro').textContent=own ? (own.maskedEmail+'로 신청한 관심 분야를 관리합니다.') :
-      step===1 ? '어느 나라의 어떤 트렌드를 받아보고 싶으세요?' : '브리핑을 받아볼 이메일을 입력하세요.';
+      step===1 ? '관심 국가와 분야를 고르면 웹의 구독 관리에서 브리핑을 볼 수 있습니다. 이메일 자동 발송은 준비 중입니다.' : '이메일 발송이 시작될 때 사용할 주소를 입력해 주세요.';
     steps.hidden=!!own;
     [...steps.children].forEach((el,i) => { if (i+1===step) el.setAttribute('aria-current','step'); else el.removeAttribute('aria-current'); });
     get('subPreferences').hidden=step!==1; get('subAddress').hidden=step!==2; back.hidden=step!==2;
@@ -138,7 +138,7 @@
     get('subSubmitText').textContent=own ? '설정 저장' : step===1 ? '다음' : '구독 신청하기';
     if (step===2) {
       get('subDelivery').textContent = (account.user ? '수집이 끝난 브리핑은 이 계정의 구독 관리에서 확인할 수 있습니다.' :
-        '수집이 끝난 브리핑은 신청한 브라우저의 구독 관리에서 확인할 수 있습니다.') + ' 이메일은 발송 대기 상태로 준비합니다.';
+        '수집이 끝난 브리핑은 신청한 브라우저의 구독 관리에서 확인할 수 있습니다.') + ' 현재 이메일은 발송 대기 상태로만 등록됩니다.';
       const country = get('subCountry').selectedOptions[0].text;
       get('subSummary').textContent=country+' · '+options.topics.filter(t=>selected.has(t.id)).map(t=>t.label).join(', ');
       get('subEmail').focus();
@@ -248,7 +248,7 @@
       chartLink.className='sub-text'; chartLink.textContent='선택한 분야 보기';
       chartLink.href='/studio?'+new URLSearchParams({country:data.country,topic:data.topics[0],view:'topics',list:'keywords',format:'all',mode:'archive'});
       result(own?'관심 분야를 저장했습니다':'구독 신청을 받았습니다',own?'다음 브리핑에 선택한 국가와 분야를 사용합니다.':
-        '신규 이메일은 발행 대상에 등록됩니다. 이미 신청한 주소는 기존 설정을 유지합니다.',chartLink,button('확인',close));
+        '수집이 끝난 브리핑은 웹의 구독 관리에서 확인하세요. 이메일은 발송 대기 상태이며 이미 신청한 주소는 기존 설정을 유지합니다.',chartLink,button('확인',close));
     } catch(error) { if(id===cycle) setError(messages[error.message] || '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
     finally { if(id===cycle) {busy=false;submit.disabled=false;} }
   };

@@ -66,7 +66,7 @@ export function createAdmin({ accounts, archive, hosted = false, countries,
           quota:{ ...report.quota, limit:quotaLimit } });
       }
       if (action === 'stats') {
-        const report = checked(await storage('stats', token, { actor }));
+        const report = checked(await storage('stats_report', token, { actor }));
         const names = new Map(catalog.countries.map(country => [country.code, country.name]));
         const topics = new Map(catalog.videoTopics.map(topic => [topic.id, topic.label ?? topic.name ?? topic.id]));
         const named = entry => ({ ...entry, name:names.get(entry.code) ?? entry.code });

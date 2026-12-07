@@ -48,6 +48,12 @@ dialog.candidate-board {
 .candidate-board > header, .candidate-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .candidate-board h2 { margin: 0; font-size: 1.35rem; color: inherit; }
 .candidate-board header p, .candidate-empty { margin: .35rem 0; color: #4c5948; font-size: .86rem; }
+.candidate-guide { margin: .8rem 0; padding: .65rem .8rem; border: 1px solid #c4ccb9; border-radius: 6px; background: #fafbf5; }
+.candidate-guide summary { color: #34462a; font-weight: 700; cursor: pointer; }
+.candidate-guide ol { padding-inline-start: 1.4rem; margin: .8rem 0 .2rem; }
+.candidate-guide li + li { margin-top: .8rem; }
+.candidate-guide p { margin: .2rem 0 0; font-size: .9rem; line-height: 1.6; }
+.candidate-board .candidate-guide a { color: #39562e; text-decoration: underline; }
 .candidate-board button { padding: .35rem .6rem; border: 1px solid #89967b; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .candidate-board .candidate-close { align-self: flex-start; padding: .1rem .55rem; font-size: 1.4rem; }
 .candidate-list { margin: 1rem 0 0; padding: 0; list-style: none; }

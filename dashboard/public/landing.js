@@ -12,6 +12,11 @@ window.addEventListener('hashchange', openBookmarkedBriefing);
 // The charts are for signed-in members. The entry button signs the visitor in
 // with Google and then opens the page they asked for.
 const enter = document.getElementById('enter');
+fetch('/api/collection-scope').then(response => response.ok ? response.json() : null).then(scope => {
+  if (!Number.isInteger(scope?.activeCountries) || scope.activeCountries < 0) return;
+  document.getElementById('activeCountryCount').textContent = String(scope.activeCountries);
+  document.getElementById('landingScope').hidden = false;
+}).catch(() => {});
 const entryNote = document.getElementById('entryNote');
 const entry = new URLSearchParams(location.search);
 const signInMessages = {

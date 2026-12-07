@@ -21,7 +21,8 @@ test('the entry page is public, introduces videos and keywords, and every way in
   assert.equal(home, await landing.text());
   const headline = home.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '').trim();
   assert.equal(headline, '알고리즘 밖에서, 지금 뜨는 영상.');
-  assert.match(home, /<p>8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요\.<\/p>/);
+  assert.match(home, /국가별 수집 목록에서 발견한 급상승 영상과 20개 분야/);
+  assert.match(home, /id="landingScope" hidden/);
   // Nothing but in-page jumps and the sign-in: each area signs in and then opens itself.
   assert.doesNotMatch(home, /<button\b/i);
   const links = [...home.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map(match => match[1]);
@@ -30,6 +31,20 @@ test('the entry page is public, introduces videos and keywords, and every way in
   for (const id of ['videos', 'keywords']) assert.match(home, new RegExp('<article\\b[^>]*id="' + id + '"'));
   assert.match(home, /<a\b[^>]*href="\/api\/account\/google\/start\?returnTo=%2Fmy"[^>]*>[\s\S]*?Google 계정으로 시작하기[\s\S]*?<\/a>/);
   assert.doesNotMatch(home, /studioCatalog|data-subscribe|id="(?:discovery|preview)"/);
+});
+
+test('the public landing count follows country settings and does not publish chart or administrator data', async t => {
+  let configured = [{code:'KR',enabled:true},{code:'US',enabled:true},{code:'JP',enabled:false}];
+  const base = await serve(t, createDashboard({archive:{}, countries:{list:async () => configured}}));
+  const endpoint = base + '/api/collection-scope';
+  assert.deepEqual(await (await fetch(endpoint)).json(), {activeCountries:2});
+  configured[1].enabled = false;
+  assert.deepEqual(await (await fetch(endpoint)).json(), {activeCountries:1});
+  configured = [];
+  const offline = await fetch(endpoint);
+  assert.equal(offline.status, 503);
+  assert.deepEqual(await offline.json(), {activeCountries:null});
+  assert.equal((await fetch(endpoint,{method:'POST'})).status, 405);
 });
 
 test('member pages and data send a signed-out visitor to the entry page', async t => {

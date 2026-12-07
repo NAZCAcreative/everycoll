@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080a09">
-    <meta name="description" content="8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요.">
+    <meta name="description" content="국가별 수집 목록에서 발견한 급상승 영상과 20개 분야의 키워드를 확인하세요.">
     <title>Everycoll · 알고리즘 밖에서, 지금 뜨는 영상.</title>
     <link rel="stylesheet" href="/landing.css">
     <link rel="preload" href="/global-signal.webp" as="image" type="image/webp">
@@ -27,7 +27,7 @@
       <main class="hero">
         <div class="hero-copy">
           <h1><span>알고리즘 밖에서,</span> <em>지금 뜨는 영상.</em></h1>
-          <p>8개국에서 빠르게 뜨는 영상과 20개 분야의 키워드를 한눈에 확인하세요.</p>
+          <p>국가별 수집 목록에서 발견한 급상승 영상과 20개 분야의 키워드를 확인하세요.</p>
           <a class="enter" id="enter" href="/api/account/google/start?returnTo=%2Fmy"><span class="play" aria-hidden="true"></span><span id="enterLabel">Google 계정으로 시작하기</span></a>
           <p class="entry-note" id="entryNote" role="status" hidden></p>
           <a class="hero-more" href="#areas">동영상과 키워드, 무엇을 볼 수 있나요 <span aria-hidden="true">↓</span></a>
@@ -45,14 +45,14 @@
         <div class="area-grid">
           <article class="area area-videos" id="videos" aria-labelledby="videosTitle">
             <header><span class="glyph" aria-hidden="true">▶</span><h3 id="videosTitle">동영상</h3><span class="area-no" aria-hidden="true">01</span></header>
-            <p class="area-lead">어느 나라에서 어떤 영상이 뜨는지, 조회수 순위로 확인합니다.</p>
+            <p class="area-lead">선택한 국가에 등록된 채널의 영상을 영상 전체 누적 조회수순으로 살펴봅니다.</p>
             <div class="mock mock-videos" aria-hidden="true">
               <div><b>1</b><i class="thumb"></i><span><u style="--w:86%"></u><u style="--w:42%"></u></span><s style="--w:100%"></s></div>
               <div><b>2</b><i class="thumb"></i><span><u style="--w:71%"></u><u style="--w:35%"></u></span><s style="--w:78%"></s></div>
               <div><b>3</b><i class="thumb"></i><span><u style="--w:79%"></u><u style="--w:48%"></u></span><s style="--w:61%"></s></div>
             </div>
             <ul>
-              <li><strong>국가별 영상 순위</strong>8개국의 인기 영상을 조회수순으로, 일반 영상과 쇼츠를 나눠 봅니다.</li>
+              <li><strong>국가별 영상 순위</strong>수집한 영상 중 일반 영상과 쇼츠를 나눠 봅니다. 실제 수집 편수는 날짜와 국가마다 다릅니다.</li>
               <li><strong>분야별 영상</strong>게임·음악·여행 등 20개 분야에서 국가와 분야가 확인된 영상만 모읍니다.</li>
               <li><strong>채널별 제작 사례</strong>뜬 영상을 채널 단위로 묶어 제작 사례로 살펴봅니다.</li>
             </ul>
@@ -78,9 +78,9 @@
       </section>
       <section class="facts" aria-label="수집 범위">
         <dl>
-          <div><dt>수집 국가</dt><dd>8<small>개국</small></dd></div>
+          <div id="landingScope" hidden><dt>현재 수집 대상</dt><dd><span id="activeCountryCount"></span><small>개국</small></dd></div>
           <div><dt>분야</dt><dd>20<small>개</small></dd></div>
-          <div><dt>국가별 하루 수집</dt><dd>1,000<small>편</small></dd></div>
+          <div><dt>국가별 기본 수집 목표</dt><dd>1,000<small>편/일</small></dd></div>
           <div><dt>정기 수집</dt><dd>09:00<small>매일</small></dd></div>
         </dl>
       </section>

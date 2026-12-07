@@ -26,8 +26,8 @@ const publicDir = path.join(directory, 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-// Everything except the entry page and signing in or out needs a signed-in member.
-const openApi = new Set(['/api/account/session', '/api/account/logout', '/api/account/google/start', '/api/account/google/callback']);
+// The entry page uses the active country count. Chart data requires a signed-in member.
+const openApi = new Set(['/api/collection-scope', '/api/account/session', '/api/account/logout', '/api/account/google/start', '/api/account/google/callback']);
 const memberPages = new Set(['/index.html', '/briefing.html', '/admin.html', '/my.html']);
 
 function send(req, res, status, type, content, headers = {}) {
@@ -182,6 +182,12 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
       if (!['GET', 'HEAD'].includes(req.method)) return send(req, res, 405, 'text/plain', '', { Allow: 'GET, HEAD' });
       const pathname = decodeURIComponent(url.pathname);
       if (pathname.includes('\0')) return send(req, res, 400, 'text/plain', http.STATUS_CODES[400]);
+      if (pathname === '/api/collection-scope') {
+        const configured = await countries.list();
+        const count = configured.length ? configured.filter(country => country.enabled).length : null;
+        return send(req, res, count === null ? 503 : 200, 'application/json; charset=utf-8', JSON.stringify({activeCountries:count}),
+          {'Cache-Control':count === null ? 'no-store' : 'public, max-age=60'});
+      }
       if (pathname === '/api/discovery') {
         const report = await discoveryReport(parseArchiveDate(url.searchParams));
         return send(req,res,report ? 200 : 404,'application/json; charset=utf-8',JSON.stringify(report ?? {error:'archive_not_found'}),
@@ -194,7 +200,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         const code = parseArchiveCountry(url.searchParams);
         if (!code || (await countries.paused()).has(code)) throw Object.assign(new Error(),{code:'invalid_country'});
         const report = await countries.forecast(code, parseArchiveDate(url.searchParams));
-        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(report),{'Cache-Control':'private, no-cache'});
+        return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(report),{'Cache-Control':'no-store'});
       }
       if (pathname === '/api/collection-review') {
         const report = await archive.review(parseArchiveDate(url.searchParams));

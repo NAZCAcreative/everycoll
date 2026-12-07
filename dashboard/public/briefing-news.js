@@ -48,9 +48,10 @@
 
   // Only countries still collected are named; a video seen only in a paused country is left out.
   function served(report) {
-    if (!names.size) return report;
-    const keep = video => !video.evidence || names.has(video.evidence.market);
-    const trim = list => (list ?? []).filter(valid).filter(keep).map(video => ({...video, markets: (video.markets ?? []).filter(code => names.has(code))}));
+    const trim = list => (list ?? []).filter(valid).map(video => ({...video,
+      evidence: names.has(video.evidence?.market) ? video.evidence : null,
+      markets: (video.markets ?? []).filter(code => names.has(code))
+    })).filter(video => video.evidence || video.markets.length);
     return {...report, rising: trim(report.rising), surges: trim(report.surges), pending: trim(report.pending),
       shared: trim(report.shared).filter(video => video.markets.length >= 2),
       events: (report.events ?? []).filter(event => names.has(event.market)),
@@ -89,14 +90,14 @@
     title.id = 'newsLeadTitle';
     title.append(link(video));
     const gain = make('p', 'news-lead-gain', '+' + full.format(video.increase));
-    gain.append(make('small', '', '회 · ' + span(video) + ' 동안'));
+    gain.append(make('small', '', '회 · 영상 전체 · ' + span(video) + ' 동안'));
     const facts = make('dl', 'news-lead-facts');
     const fact = (label, value) => { const row = make('div'); row.append(make('dt', '', label), make('dd', '', value)); facts.append(row); };
     const multiple = ratio(video);
-    fact('조회수', short.format(video.before) + ' → ' + short.format(video.after) + (multiple ? ' (' + times(multiple) + ')' : ''));
+    fact('영상 전체 누적 조회수', short.format(video.before) + ' → ' + short.format(video.after) + (multiple ? ' (' + times(multiple) + ')' : ''));
     if (video.hourly) fact('시간당', '+' + short.format(video.hourly) + '회');
     fact('관측', clock.format(new Date(video.from)) + '–' + clock.format(new Date(video.to)) + ' KST');
-    if (origin(video)) fact('출처', origin(video));
+    if (origin(video)) fact('발견 경로', origin(video));
     copy.append(make('p', 'news-label', '가장 빠르게 뜨는 영상'), title, gain, facts, save(video));
     card.replaceChildren(picture, copy);
   }
@@ -110,7 +111,7 @@
   }
   function risingDetail(video) {
     const multiple = ratio(video);
-    return ['+' + full.format(video.increase) + '회', span(video), multiple && multiple >= 1.2 ? times(multiple) : '', origin(video)]
+    return ['영상 전체 +' + full.format(video.increase) + '회', span(video), multiple && multiple >= 1.2 ? times(multiple) : '', origin(video)]
       .filter(Boolean).join(' · ');
   }
 
@@ -121,11 +122,12 @@
     figures(report);
     const places = Object.entries(report.risingByMarket).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const top = places[0];
-    get('newsTitle').textContent = rising.length
-      ? '급상승 영상 ' + full.format(report.risingCount) + '편' + (top ? ', ' + place(top[0]) + '에서 가장 많이 뜨고 있습니다.' : '이 관측되었습니다.')
+    get('newsTitle').textContent = report.risingCount > 0
+      ? '급상승 영상 ' + full.format(report.risingCount) + '편 관측'
       : report.pending.length ? '급상승을 가릴 관측이 쌓이는 중입니다.' : '아직 급상승 기준을 넘은 영상이 없습니다.';
-    get('newsNote').textContent = [fallback ? '오늘 관측이 쌓이기 전이라 가장 최근에 급상승이 확인된 ' + day + ' 기준으로 보여줍니다.' : '',
-      rising.length ? '게시 후 경과 기간이 비슷한 영상 가운데 시간당 증가량 상위 10% · 3시간 이상 간격으로 두 번 관측 · 1,000회 이상 증가.' :
+    get('newsNote').textContent = [fallback ? '오늘 표시할 급상승 영상이 없어 ' + day + '의 관측을 보여드립니다.' : '',
+      rising.length ? '3시간 이상 간격으로 영상 전체 누적 조회수가 1,000회 이상 늘었고, 게시 후 경과 기간이 비슷한 영상 중 시간당 증가량이 상위 10%인 영상입니다.' :
+        report.risingCount > 0 ? '이 날짜의 집계는 남아 있으나 표시할 급상승 원본이 없습니다.' :
         report.pending.length ? '공개 상태와 조회수를 확인한 후보입니다. 3시간 이상 간격의 관측이 쌓이면 증가량을 비교합니다.' :
         '공개용으로 두 번 이상 관측해 급상승 기준을 충족한 영상이 생기면 표시합니다.',
       report.updatedAt ? '마지막 관측 ' + clock.format(new Date(report.updatedAt)) + ' KST.' : ''].filter(Boolean).join(' ');
@@ -159,7 +161,8 @@
 
     get('newsShared').hidden = !report.shared.length;
     get('newsSharedList').replaceChildren(...report.shared.map((video, index) =>
-      row(video, index + 1, video.markets.map(place).join(' · ') + ' · +' + full.format(video.increase) + '회')));
+      row(video, index + 1, video.markets.map(place).join('·') + ' 수집 목록에서 발견 · 영상 전체 +' + full.format(video.increase) +
+        '회 · ' + clock.format(new Date(video.from)) + '–' + clock.format(new Date(video.to)) + ' KST (' + span(video) + ')')));
 
     get('newsEvents').hidden = !report.events.length;
     get('newsEventList').replaceChildren(...report.events.map(event => {
@@ -203,7 +206,6 @@
       if (!report) {
         get('newsTitle').textContent = '이 날짜에 보관된 관측 기록이 없습니다.';
         get('newsNote').textContent = '';
-        for (const id of ['newsFigures', 'newsTop', 'newsSurges', 'newsPlaces', 'newsShared', 'newsEvents']) get(id).hidden = true;
         return;
       }
       show(report, fallback);

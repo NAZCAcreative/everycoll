@@ -101,6 +101,7 @@ window.EverycollAccount = (() => {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (actor) headers['X-Everycoll-Account'] = actor;
     const response = await fetch('/api/account/' + path, {method, headers, credentials:'same-origin', cache:'no-store',
+      ...((path === 'session' || path === 'interests') && {signal:AbortSignal.timeout(45_000)}),
       ...(body !== undefined && {body:JSON.stringify(body)})});
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error || 'unavailable'), {code:data.error});
@@ -120,9 +121,9 @@ window.EverycollAccount = (() => {
     inFlight = check;
     return check;
   }
-  const ready = refresh().catch(() => {});
   // The menu starts as it was on the last page, so it does not shift when the session is confirmed.
   try { if (sessionStorage.getItem('everycoll-admin') === '1') showAdminLink(true); } catch {}
+  const ready = refresh().catch(() => {});
   async function current() {
     await ready;
     if (inFlight) await inFlight;

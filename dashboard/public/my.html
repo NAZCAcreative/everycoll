@@ -29,14 +29,31 @@
       <div class="my-title">
         <div>
           <h1>내 페이지</h1>
-          <p id="mySummary" class="my-summary" role="status">불러오는 중…</p>
+          <p id="mySummary" class="my-summary" role="status">관심 설정을 확인하는 중…</p>
         </div>
-        <button type="button" id="editInterests" class="my-button" aria-controls="interestForm" aria-expanded="false" hidden>관심 설정</button>
+        <div class="my-title-actions">
+          <button type="button" data-open-production-guide class="my-button" aria-haspopup="dialog" aria-controls="candidateBoard">영상 제작 가이드</button>
+          <button type="button" id="retryMyPage" class="my-button" hidden>다시 시도</button>
+          <button type="button" id="editInterests" class="my-button" aria-controls="interestForm" aria-expanded="false" hidden>관심 설정</button>
+        </div>
       </div>
 
+      <section id="interestIntro" class="my-intro" aria-labelledby="introTitle" hidden>
+        <h2 id="introTitle">어떤 나라와 분야의 트렌드를 보고 싶으세요?</h2>
+        <p>관심 국가와 분야를 고르면 해당 분야의 상위 키워드와 근거 영상을 한곳에서 볼 수 있습니다. 예를 들어 한국과 게임을 고르면 한국 게임 분야의 영상이 모입니다.</p>
+        <p class="my-note">추적할 키워드는 나중에 추가해도 됩니다. 선택한 내용은 언제든 바꿀 수 있습니다.</p>
+        <button type="button" id="startInterests" class="my-button my-primary" aria-controls="interestForm">관심 설정 시작하기</button>
+        <article id="firstVideo" class="my-first-video" aria-labelledby="firstVideoTitle">
+          <h3 id="firstVideoTitle">먼저 살펴볼 영상</h3>
+          <p id="firstVideoReason" class="my-note" role="status">최근 관측한 영상을 찾는 중…</p>
+          <ul id="firstVideoList" class="my-videos"></ul>
+          <a class="my-brief-link" href="/briefing#discovery">다른 관측 영상 보기</a>
+        </article>
+      </section>
+
       <form id="interestForm" class="my-form" aria-labelledby="interestTitle" hidden>
-        <h2 id="interestTitle">관심 설정</h2>
-        <p class="my-note">고른 국가와 분야, 키워드만 이 페이지에 모아 보여줍니다.</p>
+        <h2 id="interestTitle" tabindex="-1">관심 설정</h2>
+        <p class="my-note">국가와 분야를 각각 하나 이상 골라 주세요. 고른 분야의 상위 키워드와 근거 영상이 내 피드에 표시됩니다.</p>
         <fieldset>
           <legend>국가 <small>최대 3개 · 처음 고른 국가가 먼저 열립니다</small></legend>
           <div id="countryChoices" class="my-choices"></div>
@@ -47,15 +64,20 @@
         </fieldset>
         <label for="termInput" class="my-label">추적 키워드 <small>선택 · 쉼표로 구분 · 최대 10개</small></label>
         <input id="termInput" type="text" maxlength="440" autocomplete="off" placeholder="예: 먹방, 브이로그">
-        <p id="interestError" class="my-error" role="alert" hidden></p>
         <div class="my-form-actions">
-          <button type="button" id="cancelInterests" class="my-button" hidden>취소</button>
-          <button type="submit" class="my-button my-primary">저장</button>
+          <p id="interestError" class="my-error" role="alert" hidden></p>
+          <button type="button" id="cancelInterests" class="my-button">이전</button>
+          <button type="submit" id="completeInterests" class="my-button my-primary">설정 완료하고 피드 불러오기</button>
         </div>
       </form>
 
       <div id="myFeed" hidden>
+        <p id="saveConfirmation" class="my-confirmation" role="status" hidden>관심 설정을 저장했습니다.</p>
         <div id="countryTabs" class="my-tabs" role="group" aria-label="관심 국가"></div>
+        <div class="my-feed-tools">
+          <p id="myFeedStatus" class="my-feed-status" role="status" tabindex="-1"></p>
+          <button type="button" id="myReload" class="my-button" aria-controls="topicCards termLists">다시 불러오기</button>
+        </div>
         <section aria-labelledby="topicsTitle">
           <div class="my-section-head">
             <h2 id="topicsTitle">내 분야</h2>

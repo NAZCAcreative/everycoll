@@ -22,6 +22,8 @@
 .admin-status { min-height: 1.5em; margin: 8px 0 0; color: #56604c; font-size: .88rem; }
 .admin-status.error { color: #8e3029; font-weight: 650; }
 .admin-note { margin: 0 0 10px; color: #56604c; font-size: .84rem; }
+.admin-method { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #405233; font-size: .84rem; }
+.admin-method select { padding: 5px 8px; border: 1px solid #8a967b; border-radius: 6px; color: #25301d; background: #f8f9f1; }
 
 .admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 0; }
 .admin-tiles div { padding: 14px 16px 15px; border: 1px solid var(--brief-rule); border-radius: 10px; background: #f8f9f1; }

@@ -103,12 +103,16 @@
         </div>
         <p class="admin-note">로그인 기록은 이 기능을 넣은 날부터 쌓입니다. 그 전 날짜는 현재 로그인된 기기 기준으로만 채워져 있습니다.</p>
 
-        <h2 id="forecastTitle">내일 인기 키워드 예측 정확도 <small>예측한 20개 중 다음 날 실제 상위 20위에 든 비율</small></h2>
+        <h2 id="forecastTitle">상위 키워드 예측 성적 <small>최근 30일 · 다음 날 실제 상위 20위 기준</small></h2>
+        <p class="admin-note">공개 근거가 남은 회차만 집계합니다. 예측 적중률은 전체 예측 수, 새 진입 포착률은 실제로 상위 20위에 새로 진입한 키워드 수를 기준으로 계산합니다.</p>
+        <label class="admin-method">집계할 기록
+          <select id="forecastMethod"><option value="prospective">사전 발행</option><option value="backtest">과거 재현</option></select>
+        </label>
         <dl id="forecastTiles" class="admin-tiles"></dl>
         <figure class="admin-chart"><figcaption>일별 적중률 <b>전체 국가</b></figcaption><div id="forecastChart" class="admin-bars" role="img"></div><p id="forecastRead" class="admin-read"></p></figure>
         <div class="admin-scroll">
           <table aria-labelledby="forecastTitle">
-            <thead><tr><th scope="col">국가</th><th scope="col" class="num">측정 일수</th><th scope="col" class="num">상위 20위 적중</th><th scope="col" class="num">적중률</th><th scope="col" class="num">상위 50위 안</th></tr></thead>
+            <thead><tr><th scope="col">국가</th><th scope="col" class="num">측정 일수</th><th scope="col" class="num">예측 적중</th><th scope="col" class="num">전날 순위 유지</th><th scope="col" class="num">새 진입 포착</th><th scope="col" class="num">상위 50위 안</th></tr></thead>
             <tbody id="forecastRows"></tbody>
           </table>
         </div>
