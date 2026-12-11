@@ -10,7 +10,7 @@
   const routes = {country_chart: '국가 차트', category_chart: '분야 차트', topic_search: '분야 검색', channel_upload: '현지 채널 업로드',
     trend_search: '현지 급상승 검색어', exploration: '새 채널 탐색'};
   const names = new Map();
-  let pending;
+  let pending, countriesReady;
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -180,7 +180,9 @@
   }
 
   async function read(day, signal) {
-    const response = await fetch('/api/discovery' + (day ? '?date=' + encodeURIComponent(day) : ''), {signal});
+    const [response] = await Promise.all([
+      fetch('/api/discovery' + (day ? '?date=' + encodeURIComponent(day) : ''), {signal}), countriesReady,
+    ]);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error('unavailable');
     return served(await response.json());
@@ -221,7 +223,10 @@
 
   get('newsDate').max = kstDay(0);
   get('newsDate').onchange = () => load(get('newsDate').value);
-  fetch('/api/briefing/options').then(response => response.ok ? response.json() : null).then(options => {
-    for (const item of options?.countries ?? []) names.set(item.code, item.name);
-  }).catch(() => {}).then(() => load(''));
+  onBriefingTabOpen('discovery', () => {
+    countriesReady = readBriefingOptions().then(options => {
+      for (const item of options.countries ?? []) names.set(item.code, item.name);
+    }).catch(() => {});
+    load('');
+  });
 })();

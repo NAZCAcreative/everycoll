@@ -98,23 +98,23 @@ export async function readDailyReview(query, day) {
   return JSON.parse((await query(reviewSql, [day])).snapshot);
 }
 
-export async function readOverlappingMarkets(query, batch, country) {
+export async function readOverlappingMarkets(query, batch, country, publicOnly = true) {
   // Consider both sources because a late expansion can fall on another Seoul day.
   const ids = new Set([...country.videos, ...(country.expandedChart?.videos ?? [])].map(v => v.videoId).filter(Boolean));
   if (!ids.size) return [];
-  const result = await query(overlapSql, [batch.scheduledFor, batch.scopeKey, batch.archiveDate, country.code, [...ids]]);
+  const result = await query(overlapSql, [batch.scheduledFor, batch.scopeKey, batch.archiveDate, country.code, [...ids], publicOnly]);
   return result.codes;
 }
 
-export async function readExpandedPageIndex(query, batch, market) {
+export async function readExpandedPageIndex(query, batch, market, publicOnly = true) {
   if (market.status !== 'succeeded' || !['KR','US'].includes(market.code)) return null;
-  const result = await query(pageIndexSql, [batch.scheduledFor,batch.scopeKey,market.code,batch.archiveDate]);
+  const result = await query(pageIndexSql, [batch.scheduledFor,batch.scopeKey,market.code,batch.archiveDate,publicOnly]);
   return result?.edition;
 }
 
-export async function readExpandedPage(query, runId, positions) {
+export async function readExpandedPage(query, runId, positions, publicOnly = true) {
   if (!positions.length) return [];
-  const {videos} = await query(pageSql, [runId, positions, true]);
+  const {videos} = await query(pageSql, [runId, positions, publicOnly]);
   if (videos.length !== positions.length) throw Object.assign(new Error('Edition changed'), {code:'archive_page_changed'});
   return videos;
 }

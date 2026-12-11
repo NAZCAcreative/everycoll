@@ -1,6 +1,6 @@
-select coalesce(jsonb_agg(jsonb_build_object(
+select coalesce(json_agg(json_build_object(
     'run_id',p.run_id,'response_key',p.response_key,'fetched_at',p.fetched_at,'payload',p.payload
-) order by p.run_id,p.response_key),'[]'::jsonb) as pages
+) order by p.run_id,p.response_key),'[]'::json) as pages
 from jsonb_to_recordset($1::jsonb) as wanted(run_id uuid,response_key text)
 join everycoll.api_responses p using (run_id,response_key)
 join everycoll.collection_runs r on r.id=p.run_id

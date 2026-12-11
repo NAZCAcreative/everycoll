@@ -231,6 +231,13 @@ test('calendar uses the KST observation day and selects one coherent, unexpired 
     assert.deepEqual(scoped.otherRanks, all.otherRanks);
     assert.equal(scoped.otherRanks[shared.videoId][0].code, 'TH');
     assert.equal((await updated.regional(nextDay,'US')).regionalSources.get('US').videos.length, 0);
+    // A registration can admit an older candidate without appending a position.
+    await db.query(`update everycoll.kr_chart_videos set video=video-'channelCountry'
+      where run_id=$1 and position=1002`,[usRun]);
+    await db.query(`insert into everycoll.kr_chart_registrations values ($1,$2,'US',now())`,[usRun,shared.channelId]);
+    const freshPage = await createHostedArchive(readRow).rankingPage(nextDay,'US',parseRankingPage(new URLSearchParams()),
+      async videos=>videos, async charts=>charts);
+    assert.deepEqual(freshPage.country.videos.map(v=>v.rank),[1002,1001,1000]);
     assert.equal(parseArchiveDate(new URLSearchParams('date=2028-02-29')), '2028-02-29');
     for (const input of ['date=2026-02-29', 'date=2026-11-29&date=2026-11-28', 'date=']) {
       assert.throws(() => parseArchiveDate(new URLSearchParams(input)), { code: 'invalid_date' });

@@ -145,9 +145,7 @@
     clearReport('예측을 불러오는 중…');
     busy(true);
     try {
-      const response = await fetch('/api/briefing/options', {signal: AbortSignal.timeout(45_000)});
-      if (!response.ok) throw new Error('unavailable');
-      const options = await response.json();
+      const options = await readBriefingOptions();
       const list = options.countries ?? [];
       picker.replaceChildren(...list.map(item => {
         names.set(item.code, item.name);
@@ -171,5 +169,5 @@
   scope.onchange = showScores;
   get('forecastBack').onclick = () => load();
   get('forecastRetry').onclick = () => names.size ? load(selectedDay) : countries();
-  countries();
+  onBriefingTabOpen('forecast', countries);
 })();

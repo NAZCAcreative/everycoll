@@ -11,7 +11,7 @@ import { createArchiveFormatReader } from './archive-formats.mjs';
 import { createArchiveCountryScoper } from './channel-countries.mjs';
 import { topicById } from '../worker/youtube-topics.mjs';
 import { otherCountryRanks, parseArchiveCountry } from './archive-snapshot.mjs';
-import { createRankingPages, parseRankingPage } from './ranking-pages.mjs';
+import { createSnapshotPageReader, parseRankingPage } from './ranking-pages.mjs';
 import { createLiveHandler } from './live-route.mjs';
 import { createLiveTopicReader } from './live.mjs';
 import { getLiveKey } from './live-credentials.mjs';
@@ -40,7 +40,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
   readFormats = createArchiveFormatReader({includeTopics:true}), scopeArchivedCharts = createArchiveCountryScoper(),
   accounts = createAccounts({hosted}), adminStorage, activityStorage, countries = createCollectionCountries() }) {
   const refreshInterval = 15 * 60_000;
-  const localPages = new WeakMap();
+  const readRankingPage = archive.rankingPage ?? createSnapshotPageReader(archive.rankings);
   const pendingTopicReads = new Map();
   const topicHistory = new Map();
   const discoveryCache = new Map();
@@ -51,7 +51,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
     readAccount: accounts.session,
     readEdition: readArchiveBriefing
       ? async ({ country, topic, date }, preview) => topicPreview(await loadArchiveTopic(country, topicById.get(topic),
-        date, 'video', 'default', {includeLocal:preview, singleTopic:hosted}))
+        date, 'video', 'default', {includeLocal:preview, singleTopic:archive.supportsTopicFilter ?? hosted}))
       : undefined,
   });
   const handleLive = createLiveHandler({
@@ -216,16 +216,7 @@ export function createDashboard({ archive, hosted = false, localTopics, readArch
         const params = url.searchParams, code = parseArchiveCountry(params), day = parseArchiveDate(params);
         if (!code) throw Object.assign(new Error(),{code:'invalid_country'});
         const options = parseRankingPage(params);
-        let result;
-        if (archive.rankingPage) result = await archive.rankingPage(day,code,options,readFormats,scopeArchivedCharts);
-        else {
-          const record = await archiveWithFormats(day,code);
-          const source = record.sources.get(code) ?? {...catalog.countries.find(market=>market.code===code),
-            archiveDate:record.archiveDate,status:'missing',observedAt:null,videos:[]};
-          if (!localPages.has(source)) localPages.set(source,createRankingPages(source));
-          result = {archiveDate:record.archiveDate,availableDates:record.availableDates,
-            country:await localPages.get(source)(options)};
-        }
+        const result = await readRankingPage(day,code,options,readFormats,scopeArchivedCharts);
         const headers = {'Cache-Control':'private, no-cache'};
         // Charts are for signed-in members, so no shared cache may keep a copy.
         return send(req,res,200,'application/json; charset=utf-8',JSON.stringify(result),headers);

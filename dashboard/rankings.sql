@@ -33,6 +33,10 @@ with countries (display_order, code, name) as (
         v.author_external_id,v.source_category,v.attributes
     from selected_runs r join everycoll.items v on v.run_id=r.id
     where r.status='succeeded' and v.kind='video' and v.position between 1 and 1000
+), channel_titles as materialized (
+    select c.run_id, c.item_key, c.title
+    from selected_runs r join everycoll.items c on c.run_id=r.id
+    where r.status='succeeded' and c.item_key like 'profile:%'
 ), missing_profiles as materialized (
     select distinct run_id,author_external_id as channel_id from selected_videos
     where author_external_id is not null and
@@ -52,17 +56,20 @@ with countries (display_order, code, name) as (
       and (p.fetched_at at time zone 'Asia/Seoul')::date=b.archive_day
     order by b.id,c.item->>'id',p.fetched_at desc
 ), video_metrics as materialized (
-    select m.run_id,m.item_key,
+    select r.id as run_id, totals.* from selected_runs r
+    cross join lateral (
+      select m.item_key,
         max(m.value) filter (where m.metric_name='statistics.viewCount') as views,
         max(m.value) filter (where m.metric_name='statistics.likeCount') as likes,
         max(m.value) filter (where m.metric_name='statistics.commentCount') as comments
-    from selected_runs r join everycoll.metrics m on m.run_id=r.id
-    where r.status='succeeded' and m.metric_scope='object_total' and m.period='lifetime'
-      and m.metric_name in ('statistics.viewCount','statistics.likeCount','statistics.commentCount')
-    group by m.run_id,m.item_key
+      from everycoll.metrics m
+      where m.run_id=r.id and m.metric_scope='object_total' and m.period='lifetime'
+        and m.metric_name in ('statistics.viewCount','statistics.likeCount','statistics.commentCount')
+      group by m.item_key
+    ) totals where r.status='succeeded'
 ), videos as (
     select r.id as run_id, v.position,
-        jsonb_build_object(
+        json_build_object(
             'rank', v.position, 'title', v.title, 'videoId', v.external_id,
             'observedAt',v.attributes->>'statisticsObservedAt',
             'url', v.permalink, 'publishedAt', v.source_published_at,
@@ -89,22 +96,21 @@ with countries (display_order, code, name) as (
     from selected_runs r
     join selected_videos v on v.run_id = r.id
     left join profiles p on p.base_id=r.id and p.channel_id=v.author_external_id
-    left join everycoll.items channel
-      on channel.run_id = v.run_id and channel.item_key = 'profile:' || v.author_external_id
+    left join channel_titles channel on channel.run_id=v.run_id and channel.item_key='profile:' || v.author_external_id
     left join video_metrics metrics on metrics.run_id=v.run_id and metrics.item_key=v.item_key
 ), lists as materialized (
-    select run_id, jsonb_agg(video order by position) as videos from videos group by run_id
+    select run_id, json_agg(video order by position) as videos from videos group by run_id
 ), expanded_charts as materialized (
-    select w.run_id,jsonb_build_object('runId',w.run_id,'target',10000,'outcome',w.outcome,'apiCalls',w.api_calls,
+    select w.run_id,json_build_object('runId',w.run_id,'target',10000,'outcome',w.outcome,'apiCalls',w.api_calls,
         'updatedAt',w.updated_at,'observedAt',max((e.video->>'observedAt')::timestamptz),
-        'positions',jsonb_agg(e.position order by e.views desc,e.position),'count',count(*)) as edition
+        'positions',json_agg(e.position order by e.views desc,e.position),'count',count(*)) as edition
     from selected_runs r join everycoll.kr_chart_work w on w.run_id=r.id
     cross join lateral (select v.position,v.views,v.video from everycoll.kr_registered_chart_videos v
       where v.run_id=w.run_id order by v.views desc,v.position limit 10000) e
     where not $6::boolean and r.country_code in ('KR','US') and r.status='succeeded'
     group by w.run_id,w.outcome,w.api_calls,w.updated_at
 ), keyword_lists as materialized (
-    select k.run_id, jsonb_agg(jsonb_build_object(
+    select k.run_id, json_agg(json_build_object(
         'rank', k.keyword_rank, 'term', k.term, 'videoCount', k.video_count,
         'channelCount', k.channel_count, 'unknownChannelVideoCount', k.unknown_channel_video_count,
         'bestRank', k.best_video_rank, 'titleCount', k.title_count, 'tagCount', k.tag_count, 'performance', to_jsonb(k)->'performance',
@@ -114,18 +120,18 @@ with countries (display_order, code, name) as (
     where not $6::boolean and r.status = 'succeeded'
     group by k.run_id
 )
-select jsonb_build_object(
+select json_build_object(
     'archiveDate', (select archive_day from batch),
     'availableDates', array(select distinct archive_day from eligible_runs where status = 'succeeded' order by archive_day desc),
     'scheduledFor', (select scheduled_for from batch),
     'scopeKey', (select scope_key from batch),
     'refreshedAt', now(),
     'validUntil', (select min(expires_at) from runs where status = 'succeeded'),
-    'countries', jsonb_agg(jsonb_build_object(
+    'countries', json_agg(json_build_object(
         'code', c.code, 'name', c.name, 'observedAt', r.observed_at,
         'videoTarget', r.video_target,'chartCoverage',r.parameters->'chartCoverage',
         'storedKeywords', k.keywords,'expandedChart', x.edition,
-        'status', coalesce(r.status, 'missing'), 'videos', coalesce(l.videos, '[]'::jsonb)
+        'status', coalesce(r.status, 'missing'), 'videos', coalesce(l.videos, '[]'::json)
     ) order by c.display_order)
 )::text as snapshot
 from countries c

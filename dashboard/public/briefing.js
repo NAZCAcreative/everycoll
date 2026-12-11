@@ -36,11 +36,9 @@
 
   async function loadCatalog() {
     try {
-      const response = await fetch('/api/briefing/options');
-      if (response.ok) {
-        const { countries, topics } = await response.json();
-        setCatalog(countries, topics);
-      }
+      const { countries, topics } = await readBriefingOptions();
+      if (countries.length && !countries.some(item => item.code === country)) country = countries[0].code;
+      setCatalog(countries, topics);
     } catch { /* The edition response also carries the country and topic choices. */ }
   }
 
@@ -198,6 +196,5 @@
       (i + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
     buttons[next].focus(); selectPreview(next);
   };
-  loadCatalog();
-  load();
+  onBriefingTabOpen('preview', async () => { await loadCatalog(); load(); });
 })();

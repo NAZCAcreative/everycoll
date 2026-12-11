@@ -7,18 +7,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { dashboardDatabase } from './postgres.mjs';
+import { createHostedArchive } from './hosted-archive.mjs';
+import { createManagementQuery } from './management-query.mjs';
+import { createSnapshotPageReader } from './ranking-pages.mjs';
+import { createCollectionCountries } from './collection-countries.mjs';
 import { createDashboard } from './application.mjs';
 import { catalog } from './chart.mjs';
 import { createArchiveFormatReader } from './archive-formats.mjs';
 import { createArchiveCountryScoper } from './channel-countries.mjs';
-import { createLatestArchiveReader, prepareArchiveSnapshot } from './archive-snapshot.mjs';
+import { createLatestArchiveReader, otherCountryRanks, prepareArchiveSnapshot } from './archive-snapshot.mjs';
 import { localTopicArchive } from './local-topic-archive.mjs';
 import { seoulDay } from './archive-date.mjs';
 
 const exec = promisify(execFile);
 const directory = path.dirname(fileURLToPath(import.meta.url));
 
-export function createLocalArchive() {
+export function createLocalArchive(countries = createCollectionCountries()) {
   const snapshot = path.join(directory, 'data', 'rankings.json');
   const refreshInterval = 15 * 60_000;
   const latestSnapshot = createLatestArchiveReader(snapshot, refresh, refreshInterval);
@@ -122,7 +126,30 @@ export function createLocalArchive() {
     return JSON.parse(stdout);
   }
 
-  return { index: latestSnapshot, rankings: loadArchiveSnapshot, topics: loadTopicArchive, review: dailyReview, discovery };
+  if (process.env.EVERYCOLL_DASHBOARD_DATABASE_URL) return createHostedArchive(undefined, Date.now, countries.paused);
+  const disk = {index:latestSnapshot, rankings:loadArchiveSnapshot, topics:loadTopicArchive, review:dailyReview, discovery};
+  const token = process.env.SUPABASE_ACCESS_TOKEN || process.env.SUPABASE_ACCESS_KEY;
+  if (!token) return disk;
+  // Local snapshot exports include unpublished observations. Keep that scope
+  // on the loopback server, and retain the file reader for disconnected use.
+  const db = createHostedArchive(createManagementQuery(token), Date.now, countries.paused, {publicOnly:false});
+  function withDisk(read, fallback) {
+    return async (...args) => {
+      try { return await read(...args); }
+      catch (error) {
+        if (error.code !== 'rankings_unavailable') throw error;
+        return fallback(...args);
+      }
+    };
+  }
+  return {...disk,
+    index:withDisk(db.index, disk.index), rankings:withDisk(db.rankings, disk.rankings),
+    topics:withDisk(db.topics, disk.topics), regional:withDisk(db.regional, disk.rankings),
+    rankingPage:withDisk(db.rankingPage, createSnapshotPageReader(disk.rankings)),
+    relatedRanks:withDisk(db.relatedRanks, async (day, code, id) =>
+      otherCountryRanks({code,videos:[{videoId:id}]}, (await disk.rankings(day)).sources)[id] ?? []),
+    supportsTopicFilter:db.supportsTopicFilter,
+  };
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
@@ -131,8 +158,9 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+  const countries = createCollectionCountries();
   const server = http.createServer(createDashboard({
-    archive: createLocalArchive(), localTopics: localTopicArchive(path.join(directory,'data','topic-collections')),
+    countries, archive: createLocalArchive(countries), localTopics: localTopicArchive(path.join(directory,'data','topic-collections')),
     readFormats: createArchiveFormatReader({cacheFile:path.join(directory,'data','video-formats.json'),includeTopics:true}),
     scopeArchivedCharts: createArchiveCountryScoper(new URL('./data/channel-countries.json',import.meta.url)),
     readArchiveBriefing: process.platform === 'win32' && !process.env.EVERYCOLL_BRIEFING_DATABASE_URL,

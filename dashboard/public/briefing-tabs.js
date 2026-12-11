@@ -1,5 +1,30 @@
 'use strict';
 
+function onBriefingTabOpen(name, start) {
+  const panel = document.getElementById(name);
+  if (panel.hidden) panel.addEventListener('briefing-open', start, {once: true});
+  else start();
+}
+
+let briefingOptionsRequest;
+function readBriefingOptions() {
+  if (!briefingOptionsRequest || Date.now() >= briefingOptionsRequest.until) {
+    const entry = {until: Infinity};
+    entry.read = fetch('/api/briefing/options', {signal: AbortSignal.timeout(45_000)}).then(response => {
+      if (!response.ok) throw new Error('unavailable');
+      return response.json();
+    }).then(options => {
+      entry.until = Date.now() + 60_000;
+      return options;
+    }).catch(error => {
+      if (briefingOptionsRequest === entry) briefingOptionsRequest = null;
+      throw error;
+    });
+    briefingOptionsRequest = entry;
+  }
+  return briefingOptionsRequest.read;
+}
+
 // The briefing is read one part at a time: the day's rising videos, the keyword
 // forecast, or the keywords of a field. Each part keeps its place in the address.
 (() => {
@@ -16,6 +41,7 @@
       panel(tab).hidden = !on;
     }
     document.body.dataset.briefTab = name;
+    panel(chosen).dispatchEvent(new Event('briefing-open'));
     if (focus) chosen.focus();
     if (record) {
       history.replaceState(history.state, '', location.pathname + location.search + '#' + name);

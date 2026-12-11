@@ -27,6 +27,18 @@ function originCounts(videos) {
   return counts;
 }
 
+export function createSnapshotPageReader(readSnapshot) {
+  const pages = new WeakMap();
+  return async (day, code, options, readFormats, scopeCountries) => {
+    const record = await readSnapshot(day, code);
+    await record.includeFormats(code, readFormats, scopeCountries);
+    const source = record.sources.get(code) ?? {...catalog.countries.find(market => market.code === code),
+      archiveDate:record.archiveDate, status:'missing', observedAt:null, videos:[]};
+    if (!pages.has(source)) pages.set(source, createRankingPages(source));
+    return {archiveDate:record.archiveDate, availableDates:record.availableDates, country:await pages.get(source)(options)};
+  };
+}
+
 export function createRankingPages(source, {details, readStats = getChannelStats} = {}) {
   const {videos:ordered,storedKeywords, ...country} = rankCountryChart(source);
   const videos = ordered.map(v => ({...v, category:classifyVideo(v)}));

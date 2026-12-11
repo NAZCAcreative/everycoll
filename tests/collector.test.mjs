@@ -306,6 +306,7 @@ test('the worker can expand US and KR charts using evidence and channel registra
     await seed('KR',1,{channelCountry:'KR'});
     await db.exec('reset role');
     await db.exec(await sql('supabase/migrations/20261130013000_everycoll_us_video_chart.sql'));
+    await db.exec(await sql('supabase/migrations/20261210000000_everycoll_dashboard_read_policies.sql'));
     await db.exec('set role everycoll_worker');
     await start('US');
     await assert.rejects(start('JP'),{code:'42501'});

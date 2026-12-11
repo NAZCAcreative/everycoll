@@ -5,6 +5,7 @@ import {setImmediate as settle} from 'node:timers/promises';
 import {runInNewContext} from 'node:vm';
 
 const script = await readFile(new URL('../dashboard/public/briefing-forecast.js', import.meta.url), 'utf8');
+const tabs = await readFile(new URL('../dashboard/public/briefing-tabs.js', import.meta.url), 'utf8');
 const page = await readFile(new URL('../dashboard/public/briefing.html', import.meta.url), 'utf8');
 
 class Element {
@@ -29,7 +30,8 @@ async function open() {
     requests.push({path, fail:request.reject, reply:data => request.resolve(response(data))});
     return request.promise;
   };
-  runInNewContext(script, {document:{getElementById:get, createElement:() => new Element()}, fetch, URLSearchParams,
+  elements.set('forecast', new Element());
+  runInNewContext(tabs + '\n' + script, {document:{getElementById:get, querySelectorAll:() => [], createElement:() => new Element()}, fetch, URLSearchParams,
     AbortController, AbortSignal, setTimeout, clearTimeout});
   await settle();
   return {get, requests};

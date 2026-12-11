@@ -6,7 +6,7 @@ with runs as materialized (
   where scheduled_for=$1::timestamptz and scope_key=$2::text
     and (observed_at at time zone 'Asia/Seoul')::date=$3::date and country_code<>$4::text
     and dataset='live' and platform='youtube' and source='most_popular' and access_scope='public'
-    and dashboard_allowed and status='succeeded' and expires_at>now()
+    and (dashboard_allowed or not $6::boolean) and status='succeeded' and expires_at>now()
 )
 select array(
   select r.country_code from runs r where exists (
